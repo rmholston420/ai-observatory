@@ -74,6 +74,24 @@ something we can fix to make OpenHands runs faster/more reliable here.
   **172.17.0.1:8402** (user `ao`), verified via a throwaway bridge-net container.
   This is exactly the :8090 pattern (host service bound to the bridge IP).
 
+## AO-F8 — MEDIUM (agent efficiency): 150-iteration cap is tight for scaffold-scale milestones
+- Step 01 (61 min): 106,904 events, 12.0M prompt / 143.7K completion tokens,
+  hit `max_iterations=150` at 07:30 — but only *after* it had committed the
+  complete scaffold and marked the row VALIDATED. Zero margin: any rework
+  (a failed test loop, a pin conflict) would have cut the milestone short
+  and the conversation would end in status=error with work on disk but no
+  clean handoff.
+- Cost economics were fine (98.3% of prompt tokens were cache_read — the
+  98-skill system prompt is cheap after turn 1), but *iteration* count is the
+  real budget. The agent re-ran full `make check`-style verification loops
+  and re-read large files repeatedly.
+- **Action for future prompts:** explicit efficiency directives (write files
+  in one pass, verify once at the end, commit per coherent increment, avoid
+  re-reading files you just wrote). **Action (config):** consider raising
+  max_iterations (150) for multi-file milestones, or splitting milestones.
+- Detection: status=error + last log line "Agent reached maximum iterations"
+  does NOT mean failure — check git log + STATUS.md before re-planning.
+
 ## AO-F6 — INFO: token economics of the default agent
 - First Step 00 turn: ~222K prompt tokens / ~1K completion / 166K cache_read.
   The system+skills+tools prompt is huge (98 skills baked). cache_read at
