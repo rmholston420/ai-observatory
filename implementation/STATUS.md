@@ -1,6 +1,6 @@
 # AI Observatory — Implementation Status Board
 
-Updated: 2026-10-26 (Step 00)
+Updated: 2026-10-26 (Step 01)
 
 Allowed statuses (spec §5.4): NOT_STARTED, IN_PROGRESS, BLOCKED, IMPLEMENTED,
 VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
@@ -8,7 +8,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 | Step | Name | Status | Notes |
 |---|---|---|---|
 | 00 | Inspect and establish baseline | VALIDATED | 2026-10-26. Ledger, ADR-0001, environment.md, pinned matrix created. See TASKS.md step 00 entry and HANDOFF.md. |
-| 01 | Scaffold backend, frontend, and commands | NOT_STARTED | Requires Python package, Vite/React frontend, typed settings, health endpoints, CLI, lint/type/test config, Make targets, CI. Docker daemon unavailable in sandbox — container parts must run on host (BLOCKER B-02). |
+| 01 | Scaffold backend, frontend, and commands | VALIDATED | 2026-10-26. Python package (FastAPI/Pydantic v2, uv, exact Step 00 pins, uv.lock committed), Vite/React/TS frontend (package-lock.json committed), typed pydantic-settings with `AIO_` env overrides and spec §6.1 `AIO_DATABASE_URL` alias, `/healthz` + `/readyz` (DB check guarded, off by default), `ao` CLI (typer), ruff+mypy+pytest+eslint+tsc configs, Make targets (bootstrap/lint/typecheck/test-unit/test-frontend/check/clean), CI with offline tests. Verified: 19/19 backend + 9/9 frontend unit tests pass with zero network/model/DB access; ruff/mypy/eslint/tsc clean; live `/healthz` 200 and `/readyz` 200; `vite preview` page rendered backend readiness (Ready / settings: ok / database: skipped / liveness ok); fresh-clone bootstrap + `make check` from clean state pass. See TASKS.md step 01 record and HANDOFF.md. |
 | 02 | Database and artifact spine | NOT_STARTED | Initial migrations, workspace/principal records, artifact store, integrity verification. Needs Postgres+pgvector (B-02). |
 | 03 | Authentication and authorization | NOT_STARTED | Hashed service tokens, scopes, workspace checks, audit events, admin separation, rotation/revocation. |
 | 04 | Durable jobs | NOT_STARTED | Queue schema, leasing/fencing/heartbeat, retries, dead-letter, effect dedup, worker-kill tests. |
@@ -34,9 +34,11 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- 23 steps (01–23) remain NOT_STARTED.
-- Open blockers at Step 00: B-01 (embedding endpoint unreachable), B-02
-  (Docker daemon unavailable in sandbox), B-03 (model id config form),
-  B-04 (context window discrepancy). See BLOCKERS.md.
-- No work in progress; repository left runnable (no code yet; ledger + docs
-  only, per Step 00 scope).
+- 22 steps (02–23) remain NOT_STARTED.
+- Step 01 VALIDATED (2026-10-26): backend + frontend + commands scaffolded
+  and verified end-to-end offline (see Step 01 row and TASKS.md).
+- Open blockers at Step 01: B-01 (embedding endpoint unreachable), B-02
+  (Docker daemon unavailable in sandbox — containerized runs need host),
+  B-03 (model id config form), B-04 (context window discrepancy). See
+  BLOCKERS.md. B-05 (ledger/git ownership: `pn` vs `openhands`) resolved
+  2026-10-26 via targeted `sudo chown` of `.git` + `implementation/` only.

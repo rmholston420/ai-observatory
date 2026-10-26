@@ -10,3 +10,14 @@ project/
 __pycache__/
 *.pyc
 node_modules/
+.venv/
+.mypy_cache/
+.ruff_cache/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+var/
+.mypy_cache/
+.pytest_cache/
+.venv/
+*.tsbuildinfo

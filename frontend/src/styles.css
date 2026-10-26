@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  background: #101418;
+  color: #e6e6e6;
+}
+
+.app {
+  margin-top: 12vh;
+  text-align: center;
+}
+
+.app h1 {
+  font-size: 1.6rem;
+  margin-bottom: 0.25rem;
+}
+
+.app .subtitle {
+  color: #9aa4ad;
+  margin-bottom: 2rem;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  border: 1px solid #2c343b;
+  background: #1a2026;
+}
+
+.status .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #888;
+}
+
+.status.ready .dot { background: #3fb950; }
+.status.degraded .dot { background: #d29922; }
+.status.down .dot { background: #f85149; }
+.status.unknown .dot { background: #888; }
+
+.status-details {
+  margin-top: 1rem;
+  color: #9aa4ad;
+  font-size: 0.9rem;
+}
+
+.status-details .checks {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  margin-top: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+
+.retry {
+  margin-top: 1.5rem;
+}
+
+.retry button {
+  background: #238636;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.retry button:disabled {
+  background: #333;
+  cursor: wait;
+}

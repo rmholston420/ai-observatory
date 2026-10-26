@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState } from 'react'
+import StatusBadge, { badgeStateFor, checkLabel } from './components/StatusBadge'
+import {
+  fetchHealthz,
+  fetchReadyz,
+  type FetchResult,
+  type Healthz,
+  type Readyz,
+} from './lib/health'
+
+const REFRESH_INTERVAL_MS = 10_000
+
+type ReadyState =
+  | { kind: 'loading' }
+  | { kind: 'result'; result: FetchResult<Readyz> }
+
+type LiveState =
+  | { kind: 'loading' }
+  | { kind: 'result'; result: FetchResult<Healthz> }
+
+function App() {
+  const [ready, setReady] = useState<ReadyState>({ kind: 'loading' })
+  const [live, setLive] = useState<LiveState>({ kind: 'loading' })
+  const [refreshing, setRefreshing] = useState(false)
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true)
+    const [r, h] = await Promise.all([fetchReadyz(), fetchHealthz()])
+    setReady({ kind: 'result', result: r })
+    setLive({ kind: 'result', result: h })
+    setRefreshing(false)
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+    const id = setInterval(() => void refresh(), REFRESH_INTERVAL_MS)
+    return () => clearInterval(id)
+  }, [refresh])
+
+  const readyz: Readyz | undefined =
+    ready.kind === 'result' && ready.result.kind === 'ok'
+      ? ready.result.data
+      : undefined
+
+  const healthz: Healthz | undefined =
+    live.kind === 'result' && live.result.kind === 'ok'
+      ? live.result.data
+      : undefined
+
+  let badge = badgeStateFor(readyz?.status)
+  let detail: string
+  if (ready.kind === 'loading') {
+    detail = 'Querying /readyz…'
+  } else if (ready.kind === 'result' && ready.result.kind === 'down') {
+    badge = 'down'
+    detail = `/readyz unreachable (${ready.result.reason})`
+  } else if (readyz !== undefined) {
+    detail = `service ${readyz.service} v${readyz.version}`
+  } else {
+    badge = 'down'
+    detail = 'unexpected state'
+  }
+
+  return (
+    <main className="app">
+      <h1>AI Observatory</h1>
+      <p className="subtitle">Modular monolith — backend &amp; frontend status</p>
+
+      <StatusBadge state={badge} />
+
+      <div className="status-details">
+        <p>{detail}</p>
+        {readyz !== undefined && (
+          <ul className="checks">
+            <li>settings: {checkLabel(readyz.checks.settings.status)}</li>
+            <li>database: {checkLabel(readyz.checks.database.status)}</li>
+          </ul>
+        )}
+        {healthz !== undefined && (
+          <p>
+            liveness ok ({healthz.service} v{healthz.version})
+          </p>
+        )}
+        {ready.kind === 'result' && ready.result.kind === 'down' && (
+          <p className="down-reason">reason: {ready.result.reason}</p>
+        )}
+      </div>
+
+      <div className="retry">
+        <button onClick={() => void refresh()} disabled={refreshing}>
+          {refreshing ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+    </main>
+  )
+}
+
+export default App

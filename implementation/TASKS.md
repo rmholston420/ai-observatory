@@ -136,7 +136,107 @@ follow_up_tasks:
   - resolve B-01/B-03/B-04 before steps 09/11/14 (live model work)
 ```
 
-## Steps 01–23
+## Step 01 — Scaffold backend, frontend, and commands
+
+### Completion record (spec §5.4)
+
+```text
+task_id: step-01-scaffold
+status: VALIDATED
+files_changed:
+  - pyproject.toml (new) — uv-managed, Python >=3.12,<3.13, exact Step 00 pins
+  - uv.lock (new, committed) — 93 packages; every Step 00 pin resolved exactly
+  - src/ai_observatory/__init__.py (new)
+  - src/ai_observatory/config/__init__.py, config/settings.py (new)
+  - src/ai_observatory/health.py (new)
+  - src/ai_observatory/api/__init__.py, api/app.py (new)
+  - src/ai_observatory/cli/__init__.py, cli/main.py (new)
+  - tests/unit/test_settings.py, test_health.py, test_api.py, test_cli.py (new)
+  - frontend/package.json, package-lock.json (new, committed), tsconfig.json,
+    vite.config.ts, eslint.config.js, index.html (new)
+  - frontend/src/main.tsx, App.tsx, styles.css, vite-env.d.ts, lib/health.ts,
+    lib/health.test.ts, components/StatusBadge.tsx, App.test.tsx (new)
+  - Makefile (new) — bootstrap/lint/typecheck/test-unit/test-frontend/check/clean
+  - .github/workflows/ci.yml (new) — offline backend + frontend jobs
+  - .gitignore (updated) — .venv/, frontend/dist/, caches, var/
+  - implementation/STATUS.md, TASKS.md, HANDOFF.md, BLOCKERS.md, DECISIONS.md
+migration_ids: none (no database schema in Step 01)
+tests_added:
+  - 19 backend unit tests (tests/unit): settings validation + env overrides +
+    AIO_DATABASE_URL alias + SecretStr redaction; healthz/readyz payloads;
+    DB-check skipped-when-off and failed-when-unreachable (no real DB);
+    create_app() factory; invalid env refuses to start; CLI `ao health`/`ao version`
+  - 9 frontend unit tests (vitest + jsdom): Zod schema validation of the
+    health payloads; fetch helpers; App readiness UI (Ready / Degraded /
+    Backend-down states)
+commands_run:
+  - uv venv --python 3.12 .venv; uv lock; uv sync
+  - uv run ruff check src tests; uv run ruff format src tests
+  - uv run mypy
+  - uv run pytest -v (19 passed in 0.27s)
+  - cd frontend && npm install --no-audit --no-fund (186 packages)
+  - npx tsc -b; npx eslint .; npx vitest run (9 passed, 2 files)
+  - npm run build (vite 8.3.5; dist/assets/index-*.js 302.74 kB)
+  - uv run uvicorn ai_observatory.api.app:app --port 8400 (live)
+  - curl http://127.0.0.1:8400/healthz; curl http://127.0.0.1:8400/readyz
+  - uv run ao health; uv run ao version
+  - npm run preview (vite preview :8466, proxy -> :8400) + browser verification
+  - make check (full: ruff, ruff format --check, mypy, tsc, eslint, pytest, vitest)
+actual_results:
+  - Backend: 19/19 unit tests pass; ruff check + format clean; mypy strict
+    clean (8 source files, pydantic plugin). Live: GET /healthz -> 200
+    {"status":"ok","service":"ai-observatory","version":"0.1.0",...};
+    GET /readyz -> 200 {"status":"ready",...,"checks":{"settings":{"status":"ok"},
+    "database":{"status":"skipped"}}}. CLI `ao health` prints both payloads;
+    `ao version` prints 0.1.0.
+  - Settings: AIO_-prefixed env overrides with __ nested delimiter;
+    AIO_DATABASE_URL alias folds into storage.database_url (alias wins);
+    AIO_HEALTH__CHECK_DATABASE=false by default -> readiness never opens a
+    DB connection in unit tests/CI; LLM endpoint default
+    http://172.17.0.1:8090/v1, embedding :8091; DB default
+    postgresql+psycopg://ao@172.17.0.1:8402/ai_observatory (no password).
+    Invalid env (e.g. AIO_HEALTH__DATABASE_CONNECT_TIMEOUT_SECONDS=-1)
+    raises pydantic ValidationError at create_app() time — validated at
+    startup per spec §6.
+  - Frontend: tsc -b clean; eslint clean; vitest 9/9 pass; npm run build
+    succeeds. Readiness path proven in the COMPILED bundle:
+    grep of dist/assets/index-*.js contains "/readyz" (x3), "/healthz" (x1),
+    "Degraded", "Backend down". End-to-end without screenshot: backend on
+    :8400 + `vite preview` on :8466 (proxy to :8400) -> browser page rendered
+    "Ready / service ai-observatory v0.1.0 / settings: ok / database:
+    skipped / liveness ok (ai-observatory v0.1.0)".
+  - Fresh-clone bootstrap: git clone to clean temp dir -> `make bootstrap`
+    (uv sync + npm install) -> `make check` all green with zero network
+    access to models/DB (unit tests only; pypi/npmjs installs are the
+    declared network use). uv.lock and package-lock.json committed, so
+    `uv sync --frozen` / `npm ci` are byte-reproducible (CI uses --frozen/ci).
+  - make check end-to-end: ruff OK, ruff format --check OK, mypy "Success:
+    no issues found in 8 source files", tsc -b --noEmit clean, eslint clean,
+    pytest "19 passed", vitest "9 passed (9)".
+known_limitations:
+  - CI workflow (.github/workflows/ci.yml) is authored but its GitHub
+    Actions run could NOT be executed from this sandbox (no GITHUB_TOKEN,
+    no repo remote); the job steps mirror the exact `make check` commands
+    that were run and passed locally.
+  - No compose files / `make up` in Step 01 (not required by Step 01 spec;
+    B-02: container runs are host-side from Step 02).
+  - Frontend served from vite preview binds IPv6 ::1 (localhost) in the
+    sandbox; curl 127.0.0.1:8466 returns 000, http://[::1]:8466 works.
+    Not a defect — vite binds `localhost` by default.
+  - Embedding endpoint still unreachable (B-01); endpoint is configured but
+    unused in Step 01.
+follow_up_tasks:
+  - step-02-database-artifact-spine: initial migrations (alembic +
+    pgvector), workspace/principal records, artifact store + integrity.
+    Needs host Postgres at 172.17.0.1:8402 (reachable, password in env
+    ledger) or container per B-02. Settings/health DB-check wiring already
+    exists — flip AIO_HEALTH__CHECK_DATABASE=true to exercise it.
+  - Confirm B-03/B-04 before Step 11/15 (live-model work).
+  - Optionally push the branch to a GitHub remote so ci.yml runs on the
+    real runner (requires operator credentials).
+```
+
+## Steps 02–23
 
 See STATUS.md board. Each step gets a §5.4 record appended here as it is
 worked, in sequence (no step starts until the prior one is VALIDATED or

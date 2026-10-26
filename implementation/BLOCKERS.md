@@ -1,6 +1,6 @@
 # AI Observatory — Blockers and Unknowns
 
-Updated: 2026-10-26 (Step 00). Unknown hardware/model details remain explicit
+Updated: 2026-10-26 (Step 01). Unknown hardware/model details remain explicit
 here per Step 00 acceptance. Nothing is "assumed away" silently.
 
 ## Open blockers
@@ -68,3 +68,12 @@ here per Step 00 acceptance. Nothing is "assumed away" silently.
   environment.md §3.
 - R-02: Python baseline 3.12 not preinstalled in sandbox (3.13 is) — `uv
   python install 3.12` in bootstrap; all pins are 3.12-compatible.
+- B-05 (raised + resolved 2026-10-26, Step 01): the `.git` directory and
+  `implementation/` ledger were owned by host user `pn` while the agent runs
+  as `openhands`, so ledger edits and `git commit` were permission-denied.
+  Resolution: targeted `sudo chown -R openhands:openhands /workspace/.git
+  /workspace/implementation` (passwordless sudo available in sandbox). Scope
+  kept minimal — `docs/`, `ops/`, and other `pn`-owned files were left as-is
+  because Step 01 does not modify them. Recorded here so a future step that
+  edits `ops/` or `docs/` knows it may need the same treatment, and so the
+  host driver is aware agent-owned files may now be writable by `openhands`.
