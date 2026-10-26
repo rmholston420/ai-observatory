@@ -1,0 +1,102 @@
+"""Shared fixtures for integration tests (real PostgreSQL at 172.17.0.1:8402).
+
+These tests are marked ``db`` and are excluded from the offline suite
+(``make test-unit``). Run them with ``make test-db``. The DB URL is captured
+at import time because the autouse ``clean_aio_env`` fixture strips ``AIO_*``
+variables per test. Tests are re-runnable: each uses a unique namespace and
+the ``cleanup`` fixture deletes every row it creates.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ai_observatory.config.settings import Settings, StorageSection
+from ai_observatory.db import Records, make_session_factory
+from ai_observatory.db.engine import create_engine_from_settings
+from ai_observatory.db.models import (
+    DocumentLocationModel,
+    DocumentModel,
+    DocumentVersionModel,
+    PrincipalModel,
+    SourceModel,
+    SourcePolicyModel,
+    WorkspaceModel,
+)  # noqa: F401 (models listed for cleanup visibility)
+
+# Captured before clean_aio_env strips AIO_* vars (import time, collection phase).
+_DB_URL = os.environ.get("AIO_DATABASE_URL")
+
+
+@pytest.fixture(scope="module")
+def db_engine():
+    if not _DB_URL:
+        pytest.fail("AIO_DATABASE_URL must be set to run db integration tests")
+    settings = Settings(storage=StorageSection(database_url=_DB_URL))
+    eng = create_engine_from_settings(settings)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture
+def db_session(db_engine) -> Session:
+    session = make_session_factory(db_engine)()
+    yield session
+    session.rollback()
+    session.close()
+
+
+@pytest.fixture
+def records(db_session: Session, tmp_path) -> Records:
+    return Records(db_session, tmp_path / "artifacts")
+
+
+@pytest.fixture
+def cleanup(db_session: Session):
+    """Tracks the workspaces a test creates and deletes them (with children)."""
+
+    class _NS:
+        workspaces: list[WorkspaceModel] = []
+
+        def add_workspace(self, ws: WorkspaceModel) -> None:
+            self.workspaces.append(ws)
+
+    ns = _NS()
+    yield ns
+    db_session.rollback()
+    for ws in ns.workspaces:
+        # Children that key off workspace_id are RESTRICT, so delete them
+        # explicitly; location/policy rows key off their parent and are
+        # removed via subquery (or would CASCADE). Artifacts are kept:
+        # content-addressed and possibly shared across tests.
+        source_ids = select(SourceModel.id).where(SourceModel.workspace_id == ws.id)
+        doc_ids = select(DocumentModel.id).where(DocumentModel.workspace_id == ws.id)
+        db_session.query(DocumentLocationModel).filter(
+            DocumentLocationModel.document_id.in_(doc_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(SourcePolicyModel).filter(
+            SourcePolicyModel.source_id.in_(source_ids)
+        ).delete(synchronize_session=False)
+        for model in (
+            DocumentVersionModel,
+            DocumentModel,
+            SourceModel,
+            PrincipalModel,
+        ):
+            db_session.query(model).filter(model.workspace_id == ws.id).delete(
+                synchronize_session=False
+            )
+        db_session.query(WorkspaceModel).filter(WorkspaceModel.id == ws.id).delete(
+            synchronize_session=False
+        )
+    db_session.commit()
+
+
+def unique_bytes(tag: str) -> bytes:
+    """Bytes unique per test run (avoid cross-run content collisions)."""
+    return f"{tag}-{hashlib.sha256(os.urandom(16)).hexdigest()[:16]}".encode()

@@ -236,7 +236,67 @@ follow_up_tasks:
     real runner (requires operator credentials).
 ```
 
-## Steps 02–23
+## Step 02 — Database and artifact spine
+
+### Completion record (spec §5.4)
+
+```text
+task_id: step-02-database-artifact-spine
+status: VALIDATED
+files_changed:
+  - alembic.ini (new) — script_location=alembic; no URL/secret stored here
+  - alembic/env.py (new) — resolves DB URL from app settings; target_metadata = models.Base
+  - alembic/versions/20261026-0001_ext_vector.py (new) — rev 0001: CREATE EXTENSION vector
+  - alembic/versions/20261026-c83ce720201b_authoritative_data_model_spine.py (new)
+    — rev c83ce720201b: 58 authoritative tables; downgrade drops all 58
+  - src/ai_observatory/db/__init__.py, db/models.py (new) — SQLAlchemy 2.0 ORM
+    models (workspace/principal/source/document/document_version/artifact/
+    content_block/claim/evidence/…), SCHEMA_VERSION=1
+  - src/ai_observatory/db/engine.py (new) — engine/session factory from settings
+  - src/ai_observatory/db/artifacts.py (new) — content-addressed immutable store
+  - src/ai_observatory/db/records.py (new) — Records facade (create_*/get_*,
+    publish_version, verify_artifact, verify_all)
+  - src/ai_observatory/cli/main.py (updated) — `ao db migrate/migrate-down/current`
+  - Makefile (updated) — migrate, migrate-down, test-db targets
+  - pyproject.toml (updated) — pytest pythonpath + `db` marker (offline suite unchanged)
+  - tests/db_helpers.py, tests/integration/conftest.py,
+    tests/integration/test_db_live.py (new) — 5 live-DB integration tests (db marker)
+  - tests/unit/test_artifacts.py (new) — offline artifact store unit tests
+  - docs/architecture/migrations.md (new) — versioning/rollback/recovery doc
+  - implementation/STATUS.md, TASKS.md, HANDOFF.md, DECISIONS.md (updated)
+migration_ids: 0001 (pgvector ext), c83ce720201b (58-table spine); head = c83ce720201b
+tests_added:
+  - 5 live-DB integration tests (tests/integration/test_db_live.py, `db` marker):
+    round-trip sha256 byte-for-byte, duplicate bytes store once, distinct bytes
+    store twice, interrupted publish leaves no dangling reference, corruption
+    detected + quarantined
+  - offline artifact store unit tests (tests/unit/test_artifacts.py)
+commands_run:
+  - make migrate            # alembic upgrade head -> 0001 then c83ce720201b
+  - ao db migrate / ao db migrate-down / ao db current  # all verified live
+  - AIO_DATABASE_URL=... uv run pytest tests/integration -m db -v  # 5 passed
+  - fresh db: DROP SCHEMA public CASCADE; CREATE SCHEMA public -> alembic
+    upgrade head -> tables=59 (58 spine + alembic_version) vector_ext=1 rev=c83ce720201b
+  - make check              # offline gate: ruff, mypy (13 files), 26 unit tests,
+                            #   tsc, eslint, vitest 9 — ZERO DB access
+acceptance_evidence (LIVE vs 172.17.0.1:8402):
+  - store/retrieve byte-for-byte: test_roundtrip_byte_for_byte PASSED
+  - duplicate bytes store once:  test_duplicate_bytes_store_once PASSED
+  - interrupted write no dangling ref: test_interrupted_publish_leaves_no_published_reference PASSED
+  - corruption detected:         test_integrity_corruption_detected PASSED
+  - FRESH db migrates green:     drop schema -> upgrade head -> 59 tables, vector ext, head c83ce720201b
+  - offline make check:          green, zero DB access
+known_limitations:
+  - Live DB is a host container (ao_pg); schema "reset" is done in-place
+    (DROP/CREATE SCHEMA + extension), container not managed from sandbox.
+  - Vector columns (document_versions.embedding etc.) are defined now; embedding
+    population happens in later steps (B-01 resolved, endpoint reachable).
+follow_up_tasks:
+  - step-03-auth (service tokens, scopes, workspace checks, audit) — reuses the
+    workspace/principal tables from Step 02.
+```
+
+## Steps 03–23
 
 See STATUS.md board. Each step gets a §5.4 record appended here as it is
 worked, in sequence (no step starts until the prior one is VALIDATED or

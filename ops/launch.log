@@ -14,3 +14,8 @@ f2eead3 Fix milestone driver: null initial_message + search resolve + docker cp 
 [02:39:43] sandbox container=oh-agent-server-2glNcHMzco7kmp16vPCwit
 [02:39:43] workspace probe: /workspace
 [02:39:43] chown .config rc=0
+[03:44:59] POST /app-conversations -> 200 {"id": "b9c47a69bc16474b9acb7737123e5df2", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[03:45:10] conversation_id=40ddffc8035b4dd2bbae494ca730c7c0 sandbox_id=oh-agent-server-gkc7oeOzNfdTqfveHRAtM
+[03:45:10] sandbox container=oh-agent-server-gkc7oeOzNfdTqfveHRAtM
+[03:45:10] workspace probe: /workspace
+[03:45:10] chown .config rc=0

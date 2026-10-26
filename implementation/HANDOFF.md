@@ -1,13 +1,35 @@
 # AI Observatory — Handoff
 
-Last updated: 2026-10-26, end of Step 00.
+Last updated: 2026-10-26, end of Step 02.
 
 ## Where we are
 
-Step 00 (Inspect and establish baseline) is complete and VALIDATED. No
-application code exists yet — by design. The repository now contains the
-implementation ledger, environment baseline, first ADR, and the pinned
-dependency matrix. BUILD_SPEC.md and AGENTS.md were untouched.
+Steps 00–02 are complete and VALIDATED. The repository now has the
+implementation ledger, environment baseline, ADR-0001, the pinned dependency
+matrix, the Step 01 scaffold (FastAPI backend, Vite/React frontend, `ao`
+CLI, offline CI gate), and the Step 02 database + artifact spine (Alembic
+migrations against host Postgres 16 + pgvector, content-addressed immutable
+artifact store, workspace/principal/source/document/version records,
+integrity verification, migration docs). See TASKS.md for the step-by-step
+completion records. BUILD_SPEC.md and AGENTS.md were untouched.
+
+## What Step 03 needs (carried over from Step 02)
+
+- **DB access pattern:** connect via `ai_observatory.db.engine` (engine/session
+  factories built from `AIO_DATABASE_URL` / `AIO_STORAGE__DATABASE_URL`). The
+  host DB is at `172.17.0.1:8402` (user `ao`, db `ai_observatory`). Unit tests
+  must NOT open a real DB — live-DB tests go in `tests/integration/` behind the
+  `db` pytest marker and run via `make test-db`.
+- **Records facade:** `ai_observatory.db.records.Records` already creates
+  workspaces and principals (Step 03's auth tables are the Step 02
+  `workspaces`/`principals` tables). Add service-token/scope/audit tables as a
+  NEW Alembic revision (`alembic revision --autogenerate`, then review); do not
+  edit applied revisions.
+- **Alembic conventions:** URL comes from app settings in `alembic/env.py`
+  (never stored in `alembic.ini`); keep the `0001` pgvector-extension revision
+  first; head is currently `c83ce720201b`.
+- **Migrations/rollback/recovery:** documented in
+  `docs/architecture/migrations.md` — follow it for any schema change.
 
 ## What was done in Step 00
 
@@ -73,21 +95,23 @@ follow_up_tasks:
 
 ## Open items the operator should know
 
-- **B-01**: the embedding endpoint (172.17.0.1:8091) was down when Step 00
-  ran. Please confirm it is running (or give the right address) before
-  Step 14's vector work.
-- **B-02**: this sandbox cannot run the Docker daemon. Containerized runs
-  (`make up`, Postgres) need to happen on Collosus or in a
-  NET_ADMIN-enabled sandbox.
-- **B-03 / B-04**: please confirm the `model` string the client should send
-  (`qwen3.8-27b-code` vs `openai/qwen3.8-27b-code`) and the real context
-  window (endpoint reports 98304 at runtime).
+- **B-01 (RESOLVED)**: embedding endpoint is reachable at `172.17.0.1:8091`.
+  Vector columns are defined in the schema now; embedding population is a
+  later step (Step 14).
+- **B-02 (RESOLVED — host-side execution)**: no Docker daemon in the sandbox,
+  but the host `ao_pg` Postgres container is reachable at `172.17.0.1:8402`
+  (Postgres 16.14, pgvector 0.8.3, user `ao`, db `ai_observatory`). The
+  container must not be managed/restarted from the sandbox; schema resets are
+  done in-place (see docs/architecture/migrations.md).
+- **B-03 / B-04 (STILL OPEN)**: please confirm the `model` string the client
+  should send (`qwen3.8-27b-code` vs `openai/qwen3.8-27b-code`) and the real
+  context window (endpoint reports 98304 at runtime). Needed before Step 11/15
+  live-model work.
 
-## Next bounded task (Step 01 — not started)
+## Next bounded task (Step 03 — not started)
 
-Scaffold backend (Python package, typed settings, health endpoint, CLI),
-frontend (Vite/React, readiness view), lint/type/test config, Make targets
-(`bootstrap`, `lint`, `typecheck`, `test-unit`, `test-frontend`, `check`),
-and CI with offline tests. Per Step 01 acceptance: fresh checkout
-bootstraps, health endpoint responds, frontend shows backend readiness, no
-real model or internet needed for unit tests.
+Authentication and authorization: hashed service tokens, scopes, workspace
+checks, audit events, admin separation, rotation/revocation. Reuses the
+Step 02 `workspaces`/`principals` tables; add new tables via a fresh Alembic
+revision (do not edit applied revisions). See "What Step 03 needs" above and
+TASKS.md step 03.

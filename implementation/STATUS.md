@@ -1,6 +1,6 @@
 # AI Observatory — Implementation Status Board
 
-Updated: 2026-10-26 (Step 01)
+Updated: 2026-10-26 (Step 02)
 
 Allowed statuses (spec §5.4): NOT_STARTED, IN_PROGRESS, BLOCKED, IMPLEMENTED,
 VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
@@ -9,7 +9,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 |---|---|---|---|
 | 00 | Inspect and establish baseline | VALIDATED | 2026-10-26. Ledger, ADR-0001, environment.md, pinned matrix created. See TASKS.md step 00 entry and HANDOFF.md. |
 | 01 | Scaffold backend, frontend, and commands | VALIDATED | 2026-10-26. Python package (FastAPI/Pydantic v2, uv, exact Step 00 pins, uv.lock committed), Vite/React/TS frontend (package-lock.json committed), typed pydantic-settings with `AIO_` env overrides and spec §6.1 `AIO_DATABASE_URL` alias, `/healthz` + `/readyz` (DB check guarded, off by default), `ao` CLI (typer), ruff+mypy+pytest+eslint+tsc configs, Make targets (bootstrap/lint/typecheck/test-unit/test-frontend/check/clean), CI with offline tests. Verified: 19/19 backend + 9/9 frontend unit tests pass with zero network/model/DB access; ruff/mypy/eslint/tsc clean; live `/healthz` 200 and `/readyz` 200; `vite preview` page rendered backend readiness (Ready / settings: ok / database: skipped / liveness ok); fresh-clone bootstrap + `make check` from clean state pass. See TASKS.md step 01 record and HANDOFF.md. |
-| 02 | Database and artifact spine | NOT_STARTED | Initial migrations, workspace/principal records, artifact store, integrity verification. Needs Postgres+pgvector (B-02). |
+| 02 | Database and artifact spine | VALIDATED | 2026-10-26. Alembic migrations (0001 pgvector ext + c83ce720201b 58-table spine, committed), workspace/principal/source/document/version records, content-addressed immutable artifact store (sha256, .partial+fsync+rename, publish-after-durable-bytes), read-time re-hash integrity + quarantine, `ao db migrate/migrate-down/current`, `make migrate/migrate-down/test-db`, `docs/architecture/migrations.md`. Verified LIVE against 172.17.0.1:8402: round-trip sha256 byte-for-byte, duplicate bytes → one artifact row, interrupted publish leaves no dangling reference, corruption detected+quarantined, FRESH db (drop schema) → `alembic upgrade head` green (59 tables incl. alembic_version, vector ext, head c83ce720201b). Offline `make check` green with zero DB access (ruff, mypy 13 files, 26 unit tests, tsc, eslint, vitest 9). See TASKS.md step 02 record and HANDOFF.md. |
 | 03 | Authentication and authorization | NOT_STARTED | Hashed service tokens, scopes, workspace checks, audit events, admin separation, rotation/revocation. |
 | 04 | Durable jobs | NOT_STARTED | Queue schema, leasing/fencing/heartbeat, retries, dead-letter, effect dedup, worker-kill tests. |
 | 05 | Safe fetch and local import | NOT_STARTED | Safe-fetch policy, limits, redirect/DNS protections, allowed roots, raw evidence storage, malicious URL tests. |
@@ -34,11 +34,20 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- 22 steps (02–23) remain NOT_STARTED.
+- 21 steps (03–23) remain NOT_STARTED.
+- Step 02 VALIDATED (2026-10-26): database + artifact spine implemented and
+  verified LIVE against host Postgres `172.17.0.1:8402` (Postgres 16 + pgvector
+  0.8.3). Alembic migrations committed and proven on a fresh database;
+  content-addressed immutable artifact store with publish-after-durable-bytes
+  and read-time re-hash integrity; workspace/principal/source/document/version
+  records; `ao db` CLI + `make migrate/migrate-down/test-db`; migration
+  rollback/recovery documented. Offline `make check` stays green with zero DB
+  access. See Step 02 row, TASKS.md step 02 record, and HANDOFF.md.
 - Step 01 VALIDATED (2026-10-26): backend + frontend + commands scaffolded
   and verified end-to-end offline (see Step 01 row and TASKS.md).
-- Open blockers at Step 01: B-01 (embedding endpoint unreachable), B-02
-  (Docker daemon unavailable in sandbox — containerized runs need host),
-  B-03 (model id config form), B-04 (context window discrepancy). See
-  BLOCKERS.md. B-05 (ledger/git ownership: `pn` vs `openhands`) resolved
-  2026-10-26 via targeted `sudo chown` of `.git` + `implementation/` only.
+- Resolved at Step 02: B-01 (embedding endpoint now reachable at
+  `172.17.0.1:8091`) and B-02 (host `ao_pg` Postgres reachable at
+  `172.17.0.1:8402`). Still open: B-03 (model id config form), B-04 (context
+  window discrepancy). B-05 (ledger/git ownership: `pn` vs `openhands`) was
+  resolved 2026-10-26 via targeted `sudo chown` of `.git` + `implementation/`
+  only. See BLOCKERS.md.

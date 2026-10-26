@@ -66,4 +66,8 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
+pythonpath = ["."]
 addopts = "-q"
+markers = [
+    "db: integration tests requiring the real PostgreSQL instance (run via `make test-db`, excluded from the offline suite)",
+]
