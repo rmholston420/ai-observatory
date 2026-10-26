@@ -74,6 +74,31 @@ something we can fix to make OpenHands runs faster/more reliable here.
   **172.17.0.1:8402** (user `ao`), verified via a throwaway bridge-net container.
   This is exactly the :8090 pattern (host service bound to the bridge IP).
 
+## AO-F9 — CRITICAL (config bug, persistent): app-level critic pointed at llama.cpp -> 404 -> stuck loop
+- **Symptom:** Step 02 conversation froze at ~19 min of real work: sandbox log
+  shows `Critic evaluation failed: Client error '404 Not Found' for url
+  'http://172.17.0.1:8090/v1/classify'` -> "LLM response contained no tool call
+  and no content - sending corrective feedback" -> stuck detector "Action,
+  Error loop detected" -> conversation halted (status=stuck, 0 gen/min).
+- **Root cause:** our OpenHands app settings carried a critic config
+  (`critic_enabled: true, critic_mode: finish_and_message,
+  critic_server_url: http://172.17.0.1:8090/v1, model qwen3.8-27b-code`) from
+  the October benchmark tuning. The OpenHands SDK critic requires a
+  **/v1/classify** endpoint; llama.cpp has none. Every critic eval 404s, the
+  corrective-feedback cycle corrupts the turn, and the stuck detector halts.
+- **Fix (applied 2026-10-26):** `POST /api/v1/settings` with
+  `{"agent_settings_diff": {"critic_enabled": false}}` — the app rejects
+  full-state payloads (422 "Use *_diff nested settings payloads"); diff form
+  accepted. Critic keys now absent from settings -> SDK default (off).
+- **Why it didn't bite before:** bake-off runs used the harness (no app
+  critic). This was the FIRST app-driven multi-milestone run with the critic
+  enabled — the config was a landmine for any app conversation.
+- **Lesson:** app settings and harness settings are different surfaces; any
+  benchmark-time config change in the app must be re-validated against the
+  app's actual code paths (the critic code path is app/SDK-only).
+- **Also note:** the API's settings GET shows critic keys only when
+  non-default; absence == SDK default, which is disabled.
+
 ## AO-F8 — MEDIUM (agent efficiency): 150-iteration cap is tight for scaffold-scale milestones
 - Step 01 (61 min): 106,904 events, 12.0M prompt / 143.7K completion tokens,
   hit `max_iterations=150` at 07:30 — but only *after* it had committed the
