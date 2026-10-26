@@ -77,3 +77,20 @@ here per Step 00 acceptance. Nothing is "assumed away" silently.
   because Step 01 does not modify them. Recorded here so a future step that
   edits `ops/` or `docs/` knows it may need the same treatment, and so the
   host driver is aware agent-owned files may now be writable by `openhands`.
+
+## Resolutions (host-side, 2026-10-26)
+
+- **B-01 (embeddings unreachable from sandbox): RESOLVED.** Host
+  `llama-embedder-8091.service` rebound `--host 127.0.0.1` -> `0.0.0.0` so the
+  embedder is reachable at `172.17.0.1:8091` from any Docker sandbox (same
+  pattern as the LLM at `172.17.0.1:8090`). Verified: `GET /v1/models` -> 200
+  from the bridge IP. Unit persisted; survives reboot.
+- **B-02 (no Docker daemon in sandbox): RESOLVED (host-side execution).**
+  A host PostgreSQL 16 + pgvector container `ao_pg` is running and reachable
+  from the sandbox at `172.17.0.1:8402` (user `ao`, db `ai_observatory`).
+  Verified reachable via a throwaway bridge-net container. All compose/DB
+  execution stays on the host; the sandbox builds code and runs migrations
+  against `172.17.0.1:8402`.
+
+Connection string for the build (not a secret at threat level; local loopback/
+bridge only): `postgresql+psycopg://ao:ao_build_pw_2026@172.17.0.1:8402/ai_observatory`
