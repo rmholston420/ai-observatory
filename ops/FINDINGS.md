@@ -64,6 +64,16 @@ something we can fix to make OpenHands runs faster/more reliable here.
   boot time per milestone (in metrics.log) — regression signal if the image
   grows.
 
+## AO-F7 — INFO (env, GOOD news): sandbox HAS internet + node/uv
+- Confirmed 2026-10-26: `npm ping` → PONG (registry.npmjs.org), pypi.org:443
+  reachable, node v22.23.1, npm 10.9.8, uv, python3 all present in the sandbox.
+  So dependency installs (uv lock/sync, npm install) work IN the sandbox.
+  The ONLY host-side dependency is the Docker daemon (B-02) for compose/DB.
+- Host pgvector DB pre-started for the build: container `ao_pg`,
+  `pgvector/pgvector:pg16`, reachable from the sandbox at
+  **172.17.0.1:8402** (user `ao`), verified via a throwaway bridge-net container.
+  This is exactly the :8090 pattern (host service bound to the bridge IP).
+
 ## AO-F6 — INFO: token economics of the default agent
 - First Step 00 turn: ~222K prompt tokens / ~1K completion / 166K cache_read.
   The system+skills+tools prompt is huge (98 skills baked). cache_read at

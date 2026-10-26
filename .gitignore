@@ -1,0 +1,12 @@
+# driver runtime state (host-side observation layer)
+ops/metrics.log
+ops/launch.log
+ops/poll_state.json
+# sandbox artifacts (if ever present on host)
+.codebase-index/
+bash_events/
+conversations/
+project/
+__pycache__/
+*.pyc
+node_modules/
