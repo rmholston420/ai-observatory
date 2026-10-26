@@ -105,6 +105,14 @@ def main():
                             "ls -d /workspace 2>/dev/null || echo NO_WS"],
                            capture_output=True, text=True)
     log(f"workspace probe: {probe.stdout.strip()[:150]}")
+    # KNOWN IMAGE BUG (finding #1): COPY repo-index/config.json creates
+    # /home/openhands/.config as root:root 755; agent (uid 10001) can't mkdir
+    # .config/browseruse -> fatal PermissionError on agent init -> 500.
+    # Fix live per-sandbox here; image rebuild should chown -R the whole dir.
+    chown = subprocess.run(["docker", "exec", "-u", "root", sbc, "chown",
+                           "-R", "openhands:openhands", "/home/openhands/.config"],
+                          capture_output=True, text=True)
+    log(f"chown .config rc={chown.returncode}")
     cp = subprocess.run(["docker", "cp", REPO + "/.", f"{sbc}:/workspace"],
                         capture_output=True, text=True)
     log(f"docker cp rc={cp.returncode} :: {cp.stderr.strip()[:200]}")

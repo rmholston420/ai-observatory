@@ -1,2 +1,11 @@
 [01:43:15] POST /app-conversations -> 200 {"id": "e4c6311c0c34496080536204fef0925e", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
 [01:49:16] FAILED to resolve conversation/task e4c6311c0c34496080536204fef0925e
+[01:49:43] POST /app-conversations -> 200 {"id": "27a324707c8b43ff837dcc1fd307629a", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[01:49:54] conversation_id=178e897078b2408580e4a80e1f8dd300 sandbox_id=oh-agent-server-4NqECCNlned1Ej44MvICvY
+[01:49:54] sandbox container=oh-agent-server-4NqECCNlned1Ej44MvICvY
+[01:49:54] workspace probe: /workspace
+[01:49:54] docker cp rc=0 :: 
+[01:49:54] repo in sandbox: f837759 Driver: resolve conversation by id diff (app ignores title), snapshot before POST
+f2eead3 Fix milestone driver: null initial_message + search resolve + docker cp seed (selected_repository requires git provider token, unsupported)
+4b7715d Add build observation layer: milestone driver + metric
+[01:49:54] send-message run=true -> 502 {"detail": "Agent server error: 500"}

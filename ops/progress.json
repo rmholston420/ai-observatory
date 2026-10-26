@@ -1,1 +1,9 @@
-{"milestone":"probe","conversation_id":"00000000-0000-0000-0000-000000000000","sandbox_id":null,"started_at":"2026-10-26T01:25:42","run_requested":false,"status":"provisioned"}
+{
+  "milestone": "step00",
+  "conversation_id": "178e897078b2408580e4a80e1f8dd300",
+  "sandbox_id": "oh-agent-server-4NqECCNlned1Ej44MvICvY",
+  "sandbox_container": "oh-agent-server-4NqECCNlned1Ej44MvICvY",
+  "started_at": "2026-10-26T01:52:29",
+  "run_requested": true,
+  "status": "running"
+}
