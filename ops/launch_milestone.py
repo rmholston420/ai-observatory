@@ -54,7 +54,17 @@ def main():
     text = open(sys.argv[2]).read()
     os.makedirs(OPS, exist_ok=True)
 
+    def known_ids():
+        _, page = api("GET", "/api/v1/app-conversations/search?limit=50")
+        items = page.get("items") if isinstance(page, dict) else page
+        ids = set()
+        for i in (items or []):
+            if isinstance(i, dict) and i.get("id"):
+                ids.add(i["id"])
+        return ids
+
     # 1. blank idle conversation
+    before = known_ids()
     st, body = api("POST", "/api/v1/app-conversations", {
         "initial_message": None,
         "title": f"AI Observatory {tag}",
@@ -64,17 +74,16 @@ def main():
         sys.exit(1)
     task_id = body.get("id")
 
-    # 2. resolve conversation + sandbox (poll search; newest idle conv)
+    # 2. resolve conversation + sandbox (diff of conversation ids before/after)
     cid = sb = None
     for attempt in range(36):  # up to 6 min
-        st2, page = api("GET", "/api/v1/app-conversations/search?limit=5")
-        items = page.get("items") if isinstance(page, dict) else page
-        for i in (items or []):
-            if not isinstance(i, dict):
-                continue
-            if i.get("title") == f"AI Observatory {tag}" and i.get("sandbox_id"):
-                cid, sb = i.get("id"), i.get("sandbox_id")
-                break
+        after = known_ids()
+        for new_id in after - before:
+            _, one = api("GET", f"/api/v1/app-conversations?ids={new_id}")
+            items = one.get("items") if isinstance(one, dict) else one
+            for i in (items or []):
+                if isinstance(i, dict) and i.get("sandbox_id"):
+                    cid, sb = i.get("id"), i.get("sandbox_id")
         if cid and sb:
             break
         time.sleep(10)
