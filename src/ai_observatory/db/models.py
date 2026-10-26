@@ -22,6 +22,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -1176,11 +1177,15 @@ class PrincipalTokenModel(Base):
     )
     token_hash: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     scopes: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    # Rotation lineage: every token rotated from another in the same family
+    # shares this id, so an entire lineage can be revoked at once (Step 03).
+    family_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
     issued_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
 
@@ -1195,7 +1200,18 @@ class AuditEventModel(Base):
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("principals.id")
     )
+    # The token used for the request (NULL when the token was unknown/invalid).
+    token_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("principal_tokens.id")
+    )
+    # The scope the action requires (Step 03).
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
     action: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The decision: allow or deny. Every auth decision is recorded (Step 03).
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False, server_default="allow")
+    __table_args__ = (
+        CheckConstraint("outcome IN ('allow', 'deny')", name="ck_audit_events_outcome"),
+    )
     target: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -1219,6 +1235,22 @@ class EvaluationRunModel(Base):
     )
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+
+# --- indexes (Step 03: auth lookup + audit query paths) ----------------------
+
+
+Index(
+    "ix_audit_events_workspace_at",
+    "audit_events",
+    "workspace_id",
+    "at",
+)
+Index(
+    "ix_principal_tokens_principal",
+    "principal_tokens",
+    "principal_id",
+)
 
 
 def sqlite_tables() -> list[Any]:

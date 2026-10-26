@@ -296,7 +296,89 @@ follow_up_tasks:
     workspace/principal tables from Step 02.
 ```
 
-## Steps 03–23
+## Step 03 — Authentication and authorization
+
+### Completion record (spec §5.4)
+
+```text
+task_id: step-03-auth
+status: VALIDATED
+files_changed:
+  - src/ai_observatory/auth/__init__.py (new) — public API re-exports
+  - src/ai_observatory/auth/service.py (new) — SHA-256-only token store:
+    mint_token / verify_token (workspace check) / require (deny-by-default
+    scope decision) / record_decision (append-only audit, allow AND deny) /
+    revoke_token / revoke_token_family / rotate_token (no-downtime, family
+    lineage) / list_token_metadata; Scopes, PrincipalIdentity, AuthDecision,
+    TokenError, AuthError; ALLOWED_PRINCIPAL_KINDS
+  - src/ai_observatory/auth/admin.py (new) — admin-scoped, isolated token
+    operations: mint_admin_token / rotate_admin_token / revoke_admin_token /
+    revoke_admin_token_family (non-admin -> AdminAuthorizationError 403 +
+    audited deny)
+  - src/ai_observatory/auth/evidence_gate.py (new) — authorized data-plane
+    surface (search/snippet/export/mcp_tool), all decisions audited;
+    token without evidence:read discloses nothing
+  - src/ai_observatory/db/models.py (modified) — PrincipalTokenModel
+    (token_hash, family_id, scopes, revoked_at, expires_at, created_by) +
+    AuditEventModel (append-only: actor, token, scope, action, workspace,
+    outcome CHECK, at)
+  - alembic/versions/20261026-f00d1e2a3b4c_step03_auth_tokens_and_audit.py
+    (new) — rev f00d1e2a3b4c: token-rotation family + audit decision fields
+  - tests/unit/test_auth_tokens.py (new) — offline (SQLite) unit tests
+  - tests/unit/test_auth_admin.py (new) — offline (SQLite) unit tests
+  - tests/unit/test_auth_evidence_gate.py (new) — offline (SQLite) unit tests
+  - tests/integration/test_auth_live.py (new) — 11 live acceptance tests
+    (@pytest.mark.db)
+  - tests/integration/conftest.py (modified) — cleanup fixture handles the
+    new auth-era tables
+migration_ids: f00d1e2a3b4c
+commands_run:
+  - uv run pytest -q                                    # offline, ZERO DB access
+  - AIO_DATABASE_URL=postgresql+psycopg://ao:***@172.17.0.1:8402/ao_step03 \
+      uv run pytest -m db -q                            # throwaway db
+  - AIO_DATABASE_URL=postgresql+psycopg://ao:***@172.17.0.1:8402/ao_step03m \
+      uv run alembic upgrade head                       # FRESH throwaway db
+  - make check                                          # offline gate
+acceptance_evidence:
+  - 67/67 offline unit tests PASSED (zero DB access)
+  - 16/16 live @db tests PASSED on throwaway DB ao_step03
+    (11 auth + 5 artifact-spine)
+  - All three acceptance cases PROVEN by live tests:
+    * coding_agent identity -> 403 on proposals:approve
+      (test_coding_agent_cannot_approve_proposals)
+    * collector identity -> 403 on claims:mutate
+      (test_collector_cannot_mutate_published_claims)
+    * token without evidence:read discloses nothing via search/snippet/
+      export/MCP — 6/6 audited denies, empty results
+      (test_evidence_gate_denies_without_evidence_read); an evidence:read
+      token passes (test_evidence_gate_allows_with_evidence_read)
+  - Stored hash == SHA-256(raw); raw token absent from every column
+    (test_only_hash_stored_never_raw)
+  - Foreign-workspace token -> 403 even though the token exists
+    (test_token_not_valid_for_foreign_workspace)
+  - Audit log carries full allow AND deny tuples
+    (test_audit_records_allow_and_deny_with_fields)
+  - Rotation: new token valid immediately, old token valid until revoked,
+    then fails immediately against the stored hash
+    (test_rotation_no_downtime_then_revoke_immediate)
+  - Family revocation kills the whole rotation lineage
+    (test_revoke_family_revokes_whole_lineage)
+  - Non-admin mint -> 403 + audited deny
+    (test_admin_mint_requires_admin_scope); admin mint/rotate/revoke succeed
+    (test_admin_mint_rotate_revoke_by_administrators)
+  - FRESH db (drop + recreate ao_step03m) -> alembic upgrade head green,
+    head f00d1e2a3b4c, principal_tokens + audit_events + family_id present
+  - make check green offline (ruff, mypy, 67 pytest, tsc, eslint, vitest 9)
+known_limitations:
+  - Auth is enforced at the service layer; HTTP/MCP endpoints reuse the same
+    service calls in Step 06/16 (verify_token -> require -> record_decision),
+    so no data-plane path can bypass the audit log.
+  - Token expiry is optional (mint accepts expires_at); no expiry by default.
+follow_up_tasks:
+  - step-04-durable-jobs
+```
+
+## Steps 04–23
 
 See STATUS.md board. Each step gets a §5.4 record appended here as it is
 worked, in sequence (no step starts until the prior one is VALIDATED or

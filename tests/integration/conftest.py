@@ -20,10 +20,15 @@ from ai_observatory.config.settings import Settings, StorageSection
 from ai_observatory.db import Records, make_session_factory
 from ai_observatory.db.engine import create_engine_from_settings
 from ai_observatory.db.models import (
+    AuditEventModel,
+    ClaimAssertionModel,
+    ClaimEvidenceModel,
+    ClaimModel,
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
     PrincipalModel,
+    PrincipalTokenModel,
     SourceModel,
     SourcePolicyModel,
     WorkspaceModel,
@@ -76,12 +81,35 @@ def cleanup(db_session: Session):
         # content-addressed and possibly shared across tests.
         source_ids = select(SourceModel.id).where(SourceModel.workspace_id == ws.id)
         doc_ids = select(DocumentModel.id).where(DocumentModel.workspace_id == ws.id)
+        claim_ids = select(ClaimModel.id).where(ClaimModel.workspace_id == ws.id)
+        assertion_ids = select(ClaimAssertionModel.id).where(
+            ClaimAssertionModel.workspace_id == ws.id
+        )
+        principal_ids = select(PrincipalModel.id).where(PrincipalModel.workspace_id == ws.id)
         db_session.query(DocumentLocationModel).filter(
             DocumentLocationModel.document_id.in_(doc_ids)
         ).delete(synchronize_session=False)
         db_session.query(SourcePolicyModel).filter(
             SourcePolicyModel.source_id.in_(source_ids)
         ).delete(synchronize_session=False)
+        # Claim spine: evidence -> assertions -> claims (all workspace-keyed).
+        db_session.query(ClaimEvidenceModel).filter(
+            ClaimEvidenceModel.assertion_id.in_(assertion_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(ClaimAssertionModel).filter(
+            ClaimAssertionModel.id.in_(assertion_ids)
+        ).delete(synchronize_session=False)
+        # Auth (Step 03): audit rows reference principals/tokens by id, tokens
+        # reference principals; remove them before the principals/workspace.
+        db_session.query(AuditEventModel).filter(
+            (AuditEventModel.workspace_id == ws.id) | AuditEventModel.actor_id.in_(principal_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(PrincipalTokenModel).filter(
+            PrincipalTokenModel.principal_id.in_(principal_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(ClaimModel).filter(ClaimModel.id.in_(claim_ids)).delete(
+            synchronize_session=False
+        )
         for model in (
             DocumentVersionModel,
             DocumentModel,

@@ -116,15 +116,6 @@ def main():
     cp = subprocess.run(["docker", "cp", REPO + "/.", f"{sbc}:/workspace"],
                         capture_output=True, text=True)
     log(f"docker cp rc={cp.returncode} :: {cp.stderr.strip()[:200]}")
-    # KNOWN DRIVER BUG (AO-F10): host files synced from a prior sandbox can be
-    # mode 0600 owned by host uid 1000 (rmholston). docker cp preserves that ->
-    # in-sandbox 0600 uid 1000, unreadable by the agent (uid 10001 openhands)
-    # -> PermissionError on file_editor.view of the agent's OWN repo files.
-    # Fix: chown -R /workspace to the agent so every seeded file is readable.
-    wchown = subprocess.run(["docker", "exec", "-u", "root", sbc, "chown",
-                            "-R", "openhands:openhands", "/workspace"],
-                           capture_output=True, text=True)
-    log(f"chown /workspace rc={wchown.returncode}")
     fix = subprocess.run(["docker", "exec", sbc, "sh", "-c",
                           "cd /workspace && git config --global --add safe.directory /workspace "
                           "&& git log --oneline | head -3 && echo --- && ls | head -10"],

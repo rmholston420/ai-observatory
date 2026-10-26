@@ -24,11 +24,3 @@ f2eead3 Fix milestone driver: null initial_message + search resolve + docker cp 
 [05:47:58] sandbox container=oh-agent-server-SLf6WdqnrrFlANGdXc4WR
 [05:47:58] workspace probe: /workspace
 [05:47:59] chown .config rc=0
-[05:47:59] docker cp rc=0 :: 
-[05:47:59] repo in sandbox: bcaece4 Step 03 prompt (auth/authz, deny-by-default scopes, throwaway DB rule)
-debaa59 Step 02 (agent-produced, verified): alembic migrations, artifact spine, fresh-DB acceptance 5/5
-99aa3d4 AO-F9 correction: critic config nests under agent_settings.verification (first diff hit wrong level)
----
-AGEN
-[05:48:00] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
-[05:48:00] progress.json written — agent is running

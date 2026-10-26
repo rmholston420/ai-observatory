@@ -1,6 +1,6 @@
 # AI Observatory — Implementation Status Board
 
-Updated: 2026-10-26 (Step 02)
+Updated: 2026-10-26 (Step 03)
 
 Allowed statuses (spec §5.4): NOT_STARTED, IN_PROGRESS, BLOCKED, IMPLEMENTED,
 VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
@@ -10,7 +10,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 | 00 | Inspect and establish baseline | VALIDATED | 2026-10-26. Ledger, ADR-0001, environment.md, pinned matrix created. See TASKS.md step 00 entry and HANDOFF.md. |
 | 01 | Scaffold backend, frontend, and commands | VALIDATED | 2026-10-26. Python package (FastAPI/Pydantic v2, uv, exact Step 00 pins, uv.lock committed), Vite/React/TS frontend (package-lock.json committed), typed pydantic-settings with `AIO_` env overrides and spec §6.1 `AIO_DATABASE_URL` alias, `/healthz` + `/readyz` (DB check guarded, off by default), `ao` CLI (typer), ruff+mypy+pytest+eslint+tsc configs, Make targets (bootstrap/lint/typecheck/test-unit/test-frontend/check/clean), CI with offline tests. Verified: 19/19 backend + 9/9 frontend unit tests pass with zero network/model/DB access; ruff/mypy/eslint/tsc clean; live `/healthz` 200 and `/readyz` 200; `vite preview` page rendered backend readiness (Ready / settings: ok / database: skipped / liveness ok); fresh-clone bootstrap + `make check` from clean state pass. See TASKS.md step 01 record and HANDOFF.md. |
 | 02 | Database and artifact spine | VALIDATED | 2026-10-26. Alembic migrations (0001 pgvector ext + c83ce720201b 58-table spine, committed), workspace/principal/source/document/version records, content-addressed immutable artifact store (sha256, .partial+fsync+rename, publish-after-durable-bytes), read-time re-hash integrity + quarantine, `ao db migrate/migrate-down/current`, `make migrate/migrate-down/test-db`, `docs/architecture/migrations.md`. Verified LIVE against 172.17.0.1:8402: round-trip sha256 byte-for-byte, duplicate bytes → one artifact row, interrupted publish leaves no dangling reference, corruption detected+quarantined, FRESH db (drop schema) → `alembic upgrade head` green (59 tables incl. alembic_version, vector ext, head c83ce720201b). Offline `make check` green with zero DB access (ruff, mypy 13 files, 26 unit tests, tsc, eslint, vitest 9). See TASKS.md step 02 record and HANDOFF.md. |
-| 03 | Authentication and authorization | NOT_STARTED | Hashed service tokens, scopes, workspace checks, audit events, admin separation, rotation/revocation. |
+| 03 | Authentication and authorization | VALIDATED | 2026-10-26. `src/ai_observatory/auth/`: SHA-256-only token store (`service.py` mint/verify/revoke, raw token returned exactly once and never persisted or logged), deny-by-default explicit scopes (`evidence:read/import`, `claims:read/mutate`, `proposals:approve`, `admin`), per-workspace token validity (a token is valid only for its own workspace → 403 elsewhere), append-only audit of every allow AND deny (actor, scope, action, workspace, outcome, timestamp; CHECK constraint on outcome), admin-scoped + isolated token operations (`admin.py` mint/rotate/revoke, `_ensure_admin`), no-downtime rotation (old token stays valid until revoked; rotation `family_id` lineage) + immediate revocation against the stored hash. Migration f00d1e2a3b4c adds token-rotation family + audit decision fields. Verified LIVE on throwaway Postgres `ao_step03` at 172.17.0.1:8402 (11 live tests): coding-agent gets 403 on `proposals:approve`; collector gets 403 on `claims:mutate`; token without `evidence:read` discloses nothing through search/snippet/export/MCP (6/6 audited denies) while an `evidence:read` token passes; stored hash == SHA-256(raw), raw absent from every column; foreign-workspace 403; audit carries full allow+deny tuples; rotation no-downtime then immediate revoke; family revoke; non-admin mint 403 + audited deny; administrator mint/rotate/revoke. Offline `make check` green (67 unit tests, ruff, mypy, eslint, tsc, vitest 9) with zero DB access; `@pytest.mark.db` excluded offline. Fresh-DB migration (drop `ao_step03m` → recreate → `alembic upgrade head`) green, head f00d1e2a3b4c, `principal_tokens`/`audit_events` + `family_id` present. |
 | 04 | Durable jobs | NOT_STARTED | Queue schema, leasing/fencing/heartbeat, retries, dead-letter, effect dedup, worker-kill tests. |
 | 05 | Safe fetch and local import | NOT_STARTED | Safe-fetch policy, limits, redirect/DNS protections, allowed roots, raw evidence storage, malicious URL tests. |
 | 06 | First vertical slice | NOT_STARTED | import → store → parse → search → inspect evidence end-to-end. |
@@ -34,7 +34,17 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- 21 steps (03–23) remain NOT_STARTED.
+- 20 steps (04–23) remain NOT_STARTED.
+- Step 03 VALIDATED (2026-10-26): authentication + authorization layer
+  implemented in `src/ai_observatory/auth/` (service, admin, evidence gate) with
+  SHA-256-only token storage, deny-by-default scopes, per-workspace validity,
+  append-only audit of every allow/deny, admin-scoped token operations, and
+  no-downtime rotation + immediate revocation. All three acceptance cases are
+  proven by live tests on a throwaway Postgres DB (`ao_step03`): coding-agent
+  403 on `proposals:approve`, collector 403 on `claims:mutate`, and a token
+  without `evidence:read` sees nothing through search/snippet/export/MCP.
+  Fresh-DB migration green; offline `make check` green (67 unit tests) with
+  zero DB access. See Step 03 row and HANDOFF.md.
 - Step 02 VALIDATED (2026-10-26): database + artifact spine implemented and
   verified LIVE against host Postgres `172.17.0.1:8402` (Postgres 16 + pgvector
   0.8.3). Alembic migrations committed and proven on a fresh database;
