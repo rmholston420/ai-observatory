@@ -86,10 +86,15 @@ something we can fix to make OpenHands runs faster/more reliable here.
   the October benchmark tuning. The OpenHands SDK critic requires a
   **/v1/classify** endpoint; llama.cpp has none. Every critic eval 404s, the
   corrective-feedback cycle corrupts the turn, and the stuck detector halts.
-- **Fix (applied 2026-10-26):** `POST /api/v1/settings` with
-  `{"agent_settings_diff": {"critic_enabled": false}}` — the app rejects
-  full-state payloads (422 "Use *_diff nested settings payloads"); diff form
-  accepted. Critic keys now absent from settings -> SDK default (off).
+- **Fix (applied 2026-10-26, took TWO diffs):** `POST /api/v1/settings` with
+  `{"agent_settings_diff": {"verification": {"critic_enabled": false}}}`.
+  The app rejects full-state payloads (422 "Use *_diff nested settings
+  payloads"). First attempt wrote `{"agent_settings_diff":{"critic_enabled":
+  false}}` — accepted (200) but the key landed at the WRONG nesting level:
+  the live config nests critic under `agent_settings.verification`, so the
+  in-conversation agent kept hitting `/v1/classify` 404s until the correctly
+  nested diff. Lesson: a 200 on a settings diff does NOT prove the right
+  field changed — re-GET and inspect the exact nested path.
 - **Why it didn't bite before:** bake-off runs used the harness (no app
   critic). This was the FIRST app-driven multi-milestone run with the critic
   enabled — the config was a landmine for any app conversation.
