@@ -19,3 +19,16 @@ f2eead3 Fix milestone driver: null initial_message + search resolve + docker cp 
 [03:45:10] sandbox container=oh-agent-server-gkc7oeOzNfdTqfveHRAtM
 [03:45:10] workspace probe: /workspace
 [03:45:10] chown .config rc=0
+[05:47:48] POST /app-conversations -> 200 {"id": "95055b63b3914c139206ffc77735dc26", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[05:47:58] conversation_id=811c0151e7ec4c4faa4ec000cd1bc02a sandbox_id=oh-agent-server-SLf6WdqnrrFlANGdXc4WR
+[05:47:58] sandbox container=oh-agent-server-SLf6WdqnrrFlANGdXc4WR
+[05:47:58] workspace probe: /workspace
+[05:47:59] chown .config rc=0
+[05:47:59] docker cp rc=0 :: 
+[05:47:59] repo in sandbox: bcaece4 Step 03 prompt (auth/authz, deny-by-default scopes, throwaway DB rule)
+debaa59 Step 02 (agent-produced, verified): alembic migrations, artifact spine, fresh-DB acceptance 5/5
+99aa3d4 AO-F9 correction: critic config nests under agent_settings.verification (first diff hit wrong level)
+---
+AGEN
+[05:48:00] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[05:48:00] progress.json written — agent is running
