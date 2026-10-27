@@ -183,3 +183,24 @@ something we can fix to make OpenHands runs faster/more reliable here.
   resumed cleanly (GPU 22%, generating). So: early-stop → nudge is still
   first-line; fresh-conversation is the escalation when the nudge can't
   fit in the slot.
+
+## AO-F14 — HIGH (context economics): a conversation re-sends its FULL history
+  every turn — token burn is ~50x the generation volume
+- **Data:** step05b ran 80 min to stuck at **10.4M prompt / 184K completion
+  tokens**. Only ~184K tokens of real work were produced; the other ~10M
+  were the SDK re-sending the conversation history on every single request.
+  Two step05 conversations together burned ~22M prompt tokens and both
+  died before the test suite existed.
+- **Mechanism:** llama.cpp's 98,304-token slot wall caps each request, but
+  the *conversation* has no cumulative cap — the SDK's condenser only fires
+  at 240 events, and once file-contents + tool output accumulate past the
+  slot, condensation can't shrink it fast enough. The conversation degrades
+  (retries, error loops, stuck detection) and dies.
+- **Implication (changes the playbook):** for code-heavy milestones, budget
+  ONE conversation per ~300-500 lines of new code. Prompts that include
+  large inventories/procedures make the first turn start fat and shorten
+  the whole runway. Keep prompts under ~1.5K tokens; put details in files
+  the agent reads on demand, not in the prompt.
+- **Driver fix:** tar-sync now excludes build artifacts (dist/, tsbuildinfo)
+  that confuse host-side eslint (host has no node_modules; the in-sandbox
+  make check is authoritative).
