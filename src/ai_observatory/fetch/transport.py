@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import ipaddress
 import ssl
-from typing import Iterator, Sequence
+from collections.abc import Iterator, Sequence
 
 import httpcore
 import httpx
@@ -182,8 +182,7 @@ class _HttpcoreClientTransport(httpx.BaseTransport):
                 target=request.url.raw_path,
             ),
             headers=[
-                (k.encode("latin-1"), v.encode("latin-1"))
-                for k, v in request.headers.multi_items()
+                (k.encode("latin-1"), v.encode("latin-1")) for k, v in request.headers.multi_items()
             ],
             content=request.stream,
             extensions={"timeout": timeout},
@@ -193,10 +192,7 @@ class _HttpcoreClientTransport(httpx.BaseTransport):
         reason = response.extensions.get("reason_phrase", b"").decode("latin-1")
         return httpx.Response(
             status_code=response.status,
-            headers=[
-                (k.decode("latin-1"), v.decode("latin-1"))
-                for k, v in response.headers
-            ],
+            headers=[(k.decode("latin-1"), v.decode("latin-1")) for k, v in response.headers],
             stream=_SyncByteStream(response),
             extensions={"reason_phrase": reason, "http_version": f"HTTP/{version}"},
         )

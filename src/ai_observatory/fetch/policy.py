@@ -49,9 +49,7 @@ class Resolver(Protocol):
     ) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]: ...
 
 
-def stdlib_resolver(
-    host: str, port: int
-) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+def stdlib_resolver(host: str, port: int) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     """Default resolver: stdlib DNS (getaddrinfo). Production fetches only."""
     infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
@@ -121,12 +119,8 @@ class FetchPolicy:
     Default-deny: a target is fetchable only when every check passes.
     """
 
-    allowed_schemes: frozenset[str] = field(
-        default_factory=lambda: frozenset({"http", "https"})
-    )
-    approved_ports: frozenset[int] = field(
-        default_factory=lambda: DEFAULT_APPROVED_PORTS
-    )
+    allowed_schemes: frozenset[str] = field(default_factory=lambda: frozenset({"http", "https"}))
+    approved_ports: frozenset[int] = field(default_factory=lambda: DEFAULT_APPROVED_PORTS)
     resolver: Resolver | None = None
 
     def resolver_for(self) -> Resolver:
@@ -162,9 +156,7 @@ class FetchPolicy:
             return [ipaddress.ip_address(host)]
         return self.resolver_for().resolve(host, port)
 
-    def resolve_hop(
-        self, url: str
-    ) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    def resolve_hop(self, url: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
         """Structurally validate ``url`` and resolve one hop.
 
         Returns the allowed address list. Raises PolicyError on any
@@ -177,9 +169,7 @@ class FetchPolicy:
         self.validate_resolved(host, addresses)
         return addresses
 
-    def validate_url(
-        self, url: str, *, resolve: bool = True, max_addresses: int = 32
-    ) -> None:
+    def validate_url(self, url: str, *, resolve: bool = True, max_addresses: int = 32) -> None:
         """Validate a full URL for fetching; raises PolicyError on refusal.
 
         ``resolve=False`` skips DNS (structure/scheme/port checks only).
@@ -191,9 +181,7 @@ class FetchPolicy:
         host = normalize_host(parts.hostname or "")
         addresses = self.resolve_addresses(host, port_of_url(parts))
         if len(addresses) > max_addresses:
-            raise PolicyError(
-                f"host resolves to {len(addresses)} addresses (max {max_addresses})"
-            )
+            raise PolicyError(f"host resolves to {len(addresses)} addresses (max {max_addresses})")
         self.validate_resolved(host, addresses)
 
     def _check_url_structure(self, parts: urlsplit.SplitResult) -> None:

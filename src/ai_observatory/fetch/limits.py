@@ -57,7 +57,7 @@ class ResponseLimits:
             raise ValueError("max_response_count must be > 0")
 
     @classmethod
-    def from_settings(cls, s: object) -> "ResponseLimits":
+    def from_settings(cls, s: object) -> ResponseLimits:
         fetch = getattr(s, "fetch", None)
         return cls(
             max_response_bytes=getattr(fetch, "max_response_bytes", 10_000_000),
@@ -82,9 +82,7 @@ def check_headers(headers: list[tuple[bytes, bytes]], limit: int) -> int:
     return total
 
 
-def check_body_chunk(
-    read_so_far: int, chunk: bytes, limit: int
-) -> tuple[bytes, bool]:
+def check_body_chunk(read_so_far: int, chunk: bytes, limit: int) -> tuple[bytes, bool]:
     """Return (usable_chunk, truncated).
 
     ``truncated`` is True when the body would exceed ``limit``; the

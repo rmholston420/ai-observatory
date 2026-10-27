@@ -149,3 +149,37 @@ something we can fix to make OpenHands runs faster/more reliable here.
   host-side verify-then-nudge loop we are already running. Treat early-stop
   as EXPECTED behavior for this model at milestone boundaries; budget a nudge
   per milestone.
+
+## AO-F13 — HIGH (harness limitation): context poisoning makes a conversation unusable
+- **Symptom:** Step 04's conversation (after resume #1) logged repeated
+  "LLM raised context window exceeded error, triggering condensation"
+  (02:00 → 03:27) then exec=error. Total 7.4M prompt / 288K completion
+  tokens over ~2.5h. The agent could no longer fit its working context
+  inside llama.cpp's 98,304-token per-slot wall, and condensation alone
+  could not recover — every new request re-exceeded the window.
+- **Diagnosis:** the conversation had accumulated 2 nudges + a full
+  930-line module write + exploration; the SDK's soft condenser
+  (240-event trigger) had fired repeatedly, but once the *recent
+  window + file contents* exceed the slot budget, no compaction helps —
+  the conversation is POISONED and must be abandoned.
+- **Recovery (proven):** commit what's on disk (partial work is valuable —
+  930 lines + migration), sync to host, launch a FRESH conversation
+  seeded from the committed tree with a prompt that describes exactly
+  what exists and what's missing. The fresh agent did the remaining
+  work in a clean context.
+- **Lesson:** (1) token budget per conversation is a HARD ceiling — when
+  prompt tokens exceed ~3x the slot wall (98,304 × ~2-3), expect
+  poisoning. (2) Commit early and often: every uncommitted increment in
+  a poisoned conversation is at risk. (3) The nudge-to-resume pattern has
+  a limit — if the conversation has been running >~90 min or prompt
+  tokens >~2M, prefer fresh-conversation-over-nudge for remaining work.
+- **Metrics rule:** watch `tok` in poll_metrics — if prompt tokens cross
+  2M in one conversation, start preparing a fresh-conversation handoff.
+- **Nuance (step04b):** even a FRESH conversation seeded at a high base
+  prompt (8.1M cumulative after 27 min, because the SDK replays the full
+  history each turn) stops early at the same "tests written, not yet run"
+  pause — AO-F12's early-stop behavior is independent of AO-F13's
+  poisoning. The nudge landed on a healthy conversation this time and
+  resumed cleanly (GPU 22%, generating). So: early-stop → nudge is still
+  first-line; fresh-conversation is the escalation when the nudge can't
+  fit in the slot.

@@ -55,13 +55,10 @@ def resolve_import_path(target: str | Path, allowed_roots: list[Path]) -> Path:
         raise ImportError("no import roots are configured; local import is disabled")
 
     candidate = Path(target)
-    if not candidate.is_absolute():
-        # Relative paths are resolved against each allowed root (and only
-        # then), never against the process working directory: a relative
-        # name can therefore never escape the configured roots.
-        anchored = [root / candidate for root in roots]
-    else:
-        anchored = [candidate]
+    # Relative paths are resolved against each allowed root (and only then),
+    # never against the process working directory: a relative name can
+    # therefore never escape the configured roots.
+    anchored = [candidate] if candidate.is_absolute() else [root / candidate for root in roots]
 
     for path in anchored:
         # Symlink-followed canonical form of the file itself.

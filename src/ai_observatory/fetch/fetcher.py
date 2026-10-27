@@ -13,17 +13,16 @@ state (see :mod:`ai_observatory.fetch.service`).
 from __future__ import annotations
 
 import time
-from urllib.parse import urlsplit, urljoin
+from urllib.parse import urljoin
 
 from .limits import (
     FetchTimeout,
-    LimitExceeded,
     ResponseLimits,
     ResponseTooLarge,
     check_body_chunk,
     check_headers,
 )
-from .policy import FetchPolicy, PolicyError
+from .policy import FetchPolicy
 from .transport import SafeFetchError, build_client
 
 
@@ -81,9 +80,7 @@ def fetch_bytes(
         for chunk in response.iter_bytes():
             if time.monotonic() > deadline:
                 raise FetchTimeout("response", int(limits.max_seconds))
-            usable, truncated = check_body_chunk(
-                len(body), chunk, limits.max_response_bytes
-            )
+            usable, truncated = check_body_chunk(len(body), chunk, limits.max_response_bytes)
             body.extend(usable)
             if truncated:
                 raise ResponseTooLarge(

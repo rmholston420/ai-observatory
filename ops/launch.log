@@ -40,3 +40,31 @@ cf781bc AO-F10: driver chown /workspace after seed (uid-mismatch EACCES on seede
 [23:35:02] sandbox container=oh-agent-server-3de7W9y4nA6fjwtRgiaPex
 [23:35:02] workspace probe: /workspace
 [23:35:02] chown .config rc=0
+[23:35:05] docker cp rc=0 :: 
+[23:35:05] repo in sandbox: 5cc427c Step 04 (partial, from context-poisoned convo): jobs module 930 lines + migration — tests + commit pending in step04b
+2532694 Step 03 (agent-produced, verified): auth/authz — fresh-DB alembic clean, 12/12 live acceptance (3 identity-gate 403s), make check offline
+cf781bc AO-F10: driver chown
+[23:35:06] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[23:35:06] progress.json written — agent is running
+[00:14:23] POST /app-conversations -> 200 {"id": "4a83ff55acf54cfa94e6871879ed64e8", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[00:14:34] conversation_id=f551fa356f8543be9aea568408c73436 sandbox_id=oh-agent-server-68ZjRRb2eMoxmYF4wtAlh5
+[00:14:34] sandbox container=oh-agent-server-68ZjRRb2eMoxmYF4wtAlh5
+[00:14:34] workspace probe: /workspace
+[00:14:34] chown .config rc=0
+[00:14:37] docker cp rc=0 :: 
+[00:14:37] repo in sandbox: b02a077 Step 04: durable jobs — queue, leasing/fencing, retries/dead-letter, effect dedup; live acceptance tests
+5cc427c Step 04 (partial, from context-poisoned convo): jobs module 930 lines + migration — tests + commit pending in step04b
+2532694 Step 03 (agent-produced, verified): auth/authz — fres
+[00:14:39] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[00:14:39] progress.json written — agent is running
+[01:16:52] POST /app-conversations -> 200 {"id": "300d028091f14dd3837ce5de9f9b73cc", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[01:17:03] conversation_id=0d0b57995d7545bb888c03e5e56d84e5 sandbox_id=oh-agent-server-55kZwxEPgLgysTVIBoEEWN
+[01:17:03] sandbox container=oh-agent-server-55kZwxEPgLgysTVIBoEEWN
+[01:17:03] workspace probe: /workspace
+[01:17:03] chown .config rc=0
+[01:17:06] docker cp rc=0 :: 
+[01:17:06] repo in sandbox: 63bd355 Step 05 (partial, from context-poisoned convo): fetch module 541 lines (limits/policy/transport) — tests + commit pending in step05b
+b02a077 Step 04: durable jobs — queue, leasing/fencing, retries/dead-letter, effect dedup; live acceptance tests
+5cc427c Step 04 (partial, from context-poisone
+[01:17:08] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[01:17:08] progress.json written — agent is running
