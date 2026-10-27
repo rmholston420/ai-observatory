@@ -2,15 +2,18 @@
 
 A *parser profile* turns the raw bytes of one document version into typed
 content blocks with locators that resolve back to the stored artifact.
-Step 06 ships the Markdown/plain-text profile only; the profile is selected
-by name+version so Step 08 can add HTML without changing the pipeline.
+The profile is selected by name+version; Step 08 adds the HTML profile
+without changing the pipeline.
 """
 
 from ai_observatory.parsing.base import Block, ParsedDocument, ParseProfile
+from ai_observatory.parsing.html_profile import HTML_PROFILE_NAME, HTML_PROFILE_VERSION, HtmlProfile
 from ai_observatory.parsing.markdown import MARKDOWN_PROFILE_NAME, MarkdownProfile
 
 __all__ = [
     "Block",
+    "HTML_PROFILE_NAME",
+    "HtmlProfile",
     "MARKDOWN_PROFILE_NAME",
     "MarkdownProfile",
     "ParsedDocument",
@@ -27,6 +30,8 @@ def get_profile(name: str, version: str | None = None) -> ParseProfile:
     """
     profiles: dict[tuple[str, str | None], ParseProfile] = {
         (MARKDOWN_PROFILE_NAME, None): MarkdownProfile(),
+        (HTML_PROFILE_NAME, None): HtmlProfile(),
+        (HTML_PROFILE_NAME, HTML_PROFILE_VERSION): HtmlProfile(),
     }
     key = (name, version)
     if key not in profiles:

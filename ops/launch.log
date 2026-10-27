@@ -152,3 +152,14 @@ aaa058b step07 increment 2 (host-verified): watched repo files + arXiv + web-pag
 110273b step07 increment 2
 [14:25:03] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [14:25:03] progress.json written — agent is running
+[15:01:41] POST /app-conversations -> 200 {"id": "c36acf6788774c459ab74d03b714719e", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[15:01:52] conversation_id=ff8a4a452ced4eb6ac33c88f63ad838e sandbox_id=oh-agent-server-7dmV2Ki99cCQcHdAxD936I
+[15:01:52] sandbox container=oh-agent-server-7dmV2Ki99cCQcHdAxD936I
+[15:01:52] workspace probe: /workspace
+[15:01:52] chown .config rc=0
+[15:01:56] docker cp rc=0 :: 
+[15:01:57] repo in sandbox: 843dc76 step08 increment 1 prompt: HTML main-text profile (stdlib html.parser byte-locator blocks, tables+code preserved, no crash on malformed)
+a40fa0e ops: FINDINGS AO-F19 (mid-build salvage rule) + AO-F20 (runtime DB creds) + Step 07 acceptance closure
+4b8b30e ops: db_url.py — live DB URL sourced
+[15:01:58] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[15:01:58] progress.json written — agent is running
