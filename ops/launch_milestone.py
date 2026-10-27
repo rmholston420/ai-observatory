@@ -116,6 +116,13 @@ def main():
     cp = subprocess.run(["docker", "cp", REPO + "/.", f"{sbc}:/workspace"],
                         capture_output=True, text=True)
     log(f"docker cp rc={cp.returncode} :: {cp.stderr.strip()[:200]}")
+    # AO-F21: docker cp drops files root-owned -> phantom "modified" in the
+    # sandbox git status and permission errors while git hashes. Chown the
+    # whole seeded tree back to the agent.
+    wschown = subprocess.run(["docker", "exec", "-u", "root", sbc, "chown",
+                             "-R", "openhands:openhands", "/workspace"],
+                            capture_output=True, text=True)
+    log(f"chown /workspace rc={wschown.returncode}")
     fix = subprocess.run(["docker", "exec", sbc, "sh", "-c",
                           "cd /workspace && git config --global --add safe.directory /workspace "
                           "&& git log --oneline | head -3 && echo --- && ls | head -10"],
