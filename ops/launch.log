@@ -79,3 +79,23 @@ b02a077 Step 04: durable jobs — queue, leasing/fencing, retries/dead-letter, e
 a186543 Step 05 (partial 2, from stuck convo): fetcher 
 [02:39:58] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [02:39:58] progress.json written — agent is running
+[04:11:51] POST /app-conversations -> 200 {"id": "ca51e16f72db40aca816ec5f4a9dc61e", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[04:12:02] conversation_id=f7219c812c59406e817d0259a4841196 sandbox_id=oh-agent-server-68wJ1sgVK9vW0eGDRd0cf4
+[04:12:02] sandbox container=oh-agent-server-68wJ1sgVK9vW0eGDRd0cf4
+[04:12:02] workspace probe: /workspace
+[04:12:02] chown .config rc=0
+[04:12:07] docker cp rc=0 :: 
+[04:12:07] repo in sandbox: e7dc39b Step 05 COMPLETE: evidence store (205) + 44-test offline SSRF suite + 2 live fetch tests; 7 mypy fixes in fetch module; make check green (111 offline + 9 vitest); 23/23 live fresh-DB host-verified; supervisor completed mechanical remainder after 3 poisoning deaths
+8ec7737 AO-F14: conversatio
+[04:12:08] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[04:12:08] progress.json written — agent is running
+[05:33:48] POST /app-conversations -> 200 {"id": "4c08b9422fb04a09b38df9414c6cd5a0", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[05:33:59] conversation_id=7f348e6d0b97481b8b5855bcab8dc13a sandbox_id=oh-agent-server-3JNb4da9e6sUPYPKlKBo0M
+[05:33:59] sandbox container=oh-agent-server-3JNb4da9e6sUPYPKlKBo0M
+[05:33:59] workspace probe: /workspace
+[05:33:59] chown .config rc=0
+[05:34:04] docker cp rc=0 :: 
+[05:34:04] repo in sandbox: 71520ee step06 salvage (1/5): parsing package (base contracts 82 + markdown profile 189) from poisoned convo; supervisor fixed 3 mypy no-redef/attr + 1 ruff B007; gate green (111 offline, mypy 31 files)
+e7dc39b Step 05 COMPLETE: evidence store (205) + 44-test offline SSRF suite + 2 live fetch tests;
+[05:34:06] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[05:34:06] progress.json written — agent is running
