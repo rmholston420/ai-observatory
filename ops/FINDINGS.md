@@ -266,3 +266,25 @@ verified APIs, do not relaunch — the supervisor completes it directly on the
 host. Step 06 increment 4 (live E2E + frontend view) was completed this way:
 one content-addressing collision and one fixture bug fixed, gate green,
 committed 432d899. Total Step 06 cost: 4 conversations + supervisor direct.
+
+---
+
+## AO-F18: API-mismatch death (prompt names an API the task can't use)
+
+Step 07a ran 119 min then ERRORED with a CLEAN tree (zero deliverables, same
+shape as AO-F17 but exec=error). Root cause: the prompt directed the agent to
+"fetch via `store_fetched_bytes`" and "parse items" — but
+`store_fetched_bytes` returns a `StoreResult` (artifact_id/sha256), NOT the
+body bytes, so the connector could never parse items through it. The agent
+kept attempting to reconcile an API that cannot express the task and died.
+
+This is the *second* face of AO-F16: not only does the agent hallucinate
+surfaces, the *supervisor's prompt* can name a real API whose return type
+cannot do the work. Countermeasure: before launching a connector/parse task,
+the prompt must state the REAL return types of every named function AND
+confirm the named API can actually return what the task consumes (bytes in,
+items out). Verified rule applied to increment 1 (completed supervisor-
+direct, commit 2a78c98): a collection connector needs an INJECTABLE fetcher
+returning (body: bytes, observation: dict) — the default is
+`fetch.fetcher.fetch_bytes(url, policy, limits, headers=...)`;
+`store_fetched_bytes` belongs to the import path, not the parse path.
