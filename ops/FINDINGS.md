@@ -222,3 +222,29 @@ Countermeasure (applied): salvage → host gate → fix small findings →
 commit as "salvage (supervisor)" → fresh conversation seeded from the green
 tree. The fresh conversation then starts from working code, which is the
 single biggest de-risking factor for the remaining increments.
+
+## AO-F16 — HIGH: agent writes glue against a hallucinated API surface
+
+Observed Step 06b (increment 2, 12.9M prompt / 52 min): the agent produced a
+structurally sound `pipeline/evidence.py` (correct orchestration, invariants,
+error handling) but every API call targeted functions/fields that do NOT
+exist: `parsing.registry.get_parser_profile`, `parse_markdown`,
+`Block.kind/.text`, `ParsedDocument.sha256/.warnings`,
+`Records.get_source/.find_version_by_content/.get_or_create_document`,
+`store.read(artifact_id, verify=)`. The real layer (its OWN increment 1 +
+Step 02/05 code) uses `get_profile(MARKDOWN_PROFILE_NAME)`,
+`Block.block_kind/.original_text`, `ParsedDocument.profile_name/.config_hash`,
+`Records.get_document(workspace, stable_key)` + `publish_version(doc, raw_bytes)`,
+`ArtifactStore.read(artifact_row)`. The module didn't even import.
+
+This is AO-F13's second face: the token wall kills the conversation BEFORE
+the gate could teach the model the real signatures. Planning an API and
+implementing a different one is a property of long-context generation, not
+carelessness.
+
+Countermeasure (proven on 2 consecutive steps): salvage the SKELETON (logic
+is usually sound), supervisor rewrites the GLUE against the real API (the
+gate catches 100% of hallucinated names — mypy arg-type / ImportError),
+commit green, then the NEXT conversation reads the working code as its API
+reference instead of guessing. Increment-3 prompt explicitly names the real
+API surface and says "if plan conflicts with real code, real code wins."
