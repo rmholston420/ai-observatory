@@ -20,7 +20,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Protocol, TypeVar
+from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,9 +47,6 @@ class _BlockLike(Protocol):
     original_text: str
 
 
-_BlockT = TypeVar("_BlockT", bound=_BlockLike)
-
-
 @dataclass(frozen=True)
 class SearchResult:
     """One hit: the block's verbatim original evidence plus its locator."""
@@ -66,7 +63,9 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN_RE.sub(" ", text.lower()).split()
 
 
-def rank_blocks(blocks: Iterable[_BlockT], query: str) -> list[tuple[_BlockT, float]]:
+def rank_blocks[BlockT: _BlockLike](
+    blocks: Iterable[BlockT], query: str
+) -> list[tuple[BlockT, float]]:
     """Rank ``blocks`` against ``query`` (pure; no DB access).
 
     Each block-like object must expose ``original_text: str``. A block's score
@@ -76,7 +75,7 @@ def rank_blocks(blocks: Iterable[_BlockT], query: str) -> list[tuple[_BlockT, fl
     weight). Returns ``(block, score)`` pairs with score > 0 in descending
     score order (stable for ties). Empty query or no matches -> empty list.
     """
-    block_list: list[_BlockT] = list(blocks)
+    block_list: list[BlockT] = list(blocks)
     query_terms = set(tokenize(query))
     if not query_terms or not block_list:
         return []
@@ -86,7 +85,7 @@ def rank_blocks(blocks: Iterable[_BlockT], query: str) -> list[tuple[_BlockT, fl
         doc_freqs.update(set(tokenize(block.original_text)))
 
     n = len(block_list)
-    ranked: list[tuple[_BlockT, float]] = []
+    ranked: list[tuple[BlockT, float]] = []
     for block in block_list:
         term_counts = Counter(tokenize(block.original_text))
         score = sum(
