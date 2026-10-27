@@ -319,3 +319,15 @@ pagination tested (github-releases page cursor, 10 inc-1 tests); conditional
 visible (handler never raises on fetch/parse failure → coverage_status=error +
 result summary; ao collect coverage). Gate: make check EXIT=0; db-marked
 integration 25/25 green on live Postgres.
+
+---
+
+## AO-F21: `docker cp` seed drops files root-owned → sandbox `git status` shows phantom "modified"
+
+After `docker cp` of the repo tree into a fresh sandbox, some copied files
+were root-owned; `git status` inside the sandbox then listed them as
+modified (and `git diff` failed with "Permission denied" while hashing).
+Fix: `docker exec -u root <sb> chown -R openhands:openhands /workspace`
+immediately after the cp (same as the AO-F10 workspace chown, but the whole
+tree, not just /workspace top). After the chown the tree reads clean.
+The launch script already chowns .config only — add a full-tree chown there.
