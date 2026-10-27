@@ -141,3 +141,14 @@ e5c326c step06 salvage (2/5) supervisor: rewrote evidence.py (352) glue against 
 2a78c98 step07 increment 1 (supervisor direct): collect framework + RSS/Atom + GitHub
 [13:20:41] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [13:20:41] progress.json written — agent is running
+[14:24:45] POST /app-conversations -> 200 {"id": "3643ca102e0e494886f5df4c82748127", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[14:24:56] conversation_id=c539b294c79c4769b3c51ed57c8bac7e sandbox_id=oh-agent-server-39QQix2bvLdK6hAxSWBG1H
+[14:24:56] sandbox container=oh-agent-server-39QQix2bvLdK6hAxSWBG1H
+[14:24:56] workspace probe: /workspace
+[14:24:56] chown .config rc=0
+[14:25:01] docker cp rc=0 :: 
+[14:25:01] repo in sandbox: 59ef638 step07 increment 3 prompt: durable scheduler + collect job handler + coverage accounting (stdlib-only cron, per-slot idempotency for outage backfill)
+aaa058b step07 increment 2 (host-verified): watched repo files + arXiv + web-page + HF connectors, 19 offline tests
+110273b step07 increment 2
+[14:25:03] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[14:25:03] progress.json written — agent is running

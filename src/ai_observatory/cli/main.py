@@ -17,6 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ai_observatory.config import get_settings
+from ai_observatory.db.engine import create_engine_from_settings, make_session_factory
 from ai_observatory.health import liveness, readiness, validate_settings
 
 app = typer.Typer(
@@ -197,6 +198,196 @@ def jobs_retry(
     try:
         _print_json(retry_job(session, ref))
     except (LookupError, JobError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    finally:
+        session.close()
+        engine.dispose()
+
+
+schedules_app = typer.Typer(
+    name="schedules",
+    help="Manage cron schedules and run scheduler ticks (needs AIO_DATABASE_URL).",
+    no_args_is_help=True,
+)
+app.add_typer(schedules_app, name="schedules")
+
+
+@schedules_app.command("create")
+def schedules_create(
+    name: str = typer.Option(..., "--name", help="Unique schedule name."),
+    cron: str = typer.Option(..., "--cron", help="5-field cron expression (UTC)."),
+    kind: str = typer.Option(..., "--kind", help="Job kind to dispatch (e.g. collect-source)."),
+    workspace: str | None = typer.Option(None, "--workspace", help="Workspace id (uuid)."),
+    disabled: bool = typer.Option(False, "--disabled", help="Create the schedule disabled."),
+) -> None:
+    """Create a schedule; next_run_at is the first slot after now (UTC)."""
+    import uuid as _uuid
+    from datetime import UTC, datetime
+
+    from ai_observatory.db.models import ScheduleModel, WorkspaceModel
+    from ai_observatory.jobs.scheduler import next_cron_run
+
+    workspace_id: _uuid.UUID | None = None
+    if workspace is not None:
+        try:
+            workspace_id = _uuid.UUID(workspace)
+        except ValueError as exc:
+            typer.echo(f"error: --workspace must be a uuid: {exc}", err=True)
+            raise typer.Exit(code=2) from exc
+
+    try:
+        next_run_at = next_cron_run(cron, datetime.now(UTC))
+    except ValueError as exc:
+        typer.echo(f"error: invalid cron expression: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+
+    engine, session = _jobs_session()
+    try:
+        if workspace_id is not None and session.get(WorkspaceModel, workspace_id) is None:
+            typer.echo(f"error: workspace {workspace_id} not found", err=True)
+            raise typer.Exit(code=1)
+        schedule = ScheduleModel(
+            name=name,
+            cron_expression=cron,
+            job_kind=kind,
+            workspace_id=workspace_id,
+            enabled=not disabled,
+            next_run_at=next_run_at,
+        )
+        session.add(schedule)
+        session.commit()
+        _print_json(
+            {
+                "id": str(schedule.id),
+                "name": schedule.name,
+                "cron_expression": schedule.cron_expression,
+                "job_kind": schedule.job_kind,
+                "workspace_id": str(schedule.workspace_id) if schedule.workspace_id else None,
+                "enabled": schedule.enabled,
+                "next_run_at": schedule.next_run_at.isoformat() if schedule.next_run_at else None,
+            }
+        )
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@schedules_app.command("list")
+def schedules_list() -> None:
+    """List schedules ordered by next_run_at."""
+    from sqlalchemy import select
+
+    from ai_observatory.db.models import ScheduleModel
+
+    engine, session = _jobs_session()
+    try:
+        rows = list(
+            session.scalars(
+                select(ScheduleModel).order_by(ScheduleModel.next_run_at, ScheduleModel.id)
+            ).all()
+        )
+        _print_json(
+            [
+                {
+                    "id": str(r.id),
+                    "name": r.name,
+                    "cron_expression": r.cron_expression,
+                    "job_kind": r.job_kind,
+                    "workspace_id": str(r.workspace_id) if r.workspace_id else None,
+                    "enabled": r.enabled,
+                    "next_run_at": r.next_run_at.isoformat() if r.next_run_at else None,
+                    "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None,
+                }
+                for r in rows
+            ]
+        )
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@schedules_app.command("run-due")
+def schedules_run_due(
+    max_backfill: int = typer.Option(200, "--max-backfill", help="Max jobs per schedule per tick."),
+) -> None:
+    """One scheduler tick: dispatch a job per missed slot for due schedules."""
+    from datetime import UTC, datetime
+
+    from ai_observatory.jobs.scheduler import run_due_schedules
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(run_due_schedules(session, now=datetime.now(UTC), max_backfill=max_backfill))
+    finally:
+        session.close()
+        engine.dispose()
+
+
+collect_app = typer.Typer(
+    name="collect",
+    help="Run collection jobs and inspect coverage (needs AIO_DATABASE_URL).",
+    no_args_is_help=True,
+)
+app.add_typer(collect_app, name="collect")
+
+
+@collect_app.command("worker-once")
+def collect_worker_once() -> None:
+    """One worker tick: claim one job, run the collect handler, commit/fail it."""
+    from ai_observatory.collect.worker import make_collect_handler
+    from ai_observatory.db.models import JobModel
+    from ai_observatory.jobs.worker import Worker
+
+    settings = get_settings()
+    engine = create_engine_from_settings(settings)
+    factory = make_session_factory(engine)
+    try:
+        worker = Worker(factory)
+        handle = worker.run_once(make_collect_handler(factory))
+        if handle is None:
+            _print_json({"claimed": None, "status": "no pending jobs"})
+            return
+        session = factory()
+        try:
+            job = session.get(JobModel, handle.job_id)
+            _print_json(
+                {
+                    "claimed": str(handle.job_id),
+                    "status": job.status if job else None,
+                    "attempts": job.attempts if job else None,
+                    "last_error": job.last_error if job else None,
+                    "result": job.payload.get("result") if job and job.status == "done" else None,
+                }
+            )
+        finally:
+            session.close()
+    finally:
+        engine.dispose()
+
+
+@collect_app.command("coverage")
+def collect_coverage(
+    workspace: str = typer.Option(..., "--workspace", help="Workspace id (uuid)."),
+) -> None:
+    """Per-source coverage_status for a workspace, with totals."""
+    import uuid as _uuid
+
+    from ai_observatory.collect.coverage import coverage_report
+
+    try:
+        workspace_id = _uuid.UUID(workspace)
+    except ValueError as exc:
+        typer.echo(f"error: --workspace must be a uuid: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(coverage_report(session, workspace_id))
+    except LookupError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     finally:
