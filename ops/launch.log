@@ -130,3 +130,14 @@ e5c326c step06 salvage (2/5) supervisor: rewrote evidence.py (352) glue against 
 432d899 step06 increment 4 (su
 [11:01:25] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [11:01:25] progress.json written — agent is running
+[13:20:24] POST /app-conversations -> 200 {"id": "14ed6d53e7f44c9b89009afaa468ba51", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[13:20:35] conversation_id=bc6b26feaa3f486192df9c14f4037822 sandbox_id=oh-agent-server-1DQcgnzqg8tIoHBFGI3A8c
+[13:20:35] sandbox container=oh-agent-server-1DQcgnzqg8tIoHBFGI3A8c
+[13:20:35] workspace probe: /workspace
+[13:20:35] chown .config rc=0
+[13:20:40] docker cp rc=0 :: 
+[13:20:40] repo in sandbox: 110273b step07 increment 2 prompt: watched repo files + arXiv + web-page + HF connectors (AO-F18 countermeasure: real return types stated)
+69ce577 ops: AO-F18 API-mismatch death (named API cannot return task input)
+2a78c98 step07 increment 1 (supervisor direct): collect framework + RSS/Atom + GitHub
+[13:20:41] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[13:20:41] progress.json written — agent is running
