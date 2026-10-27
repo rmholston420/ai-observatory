@@ -119,3 +119,14 @@ e5c326c step06 salvage (2/5) supervisor: rewrote evidence.py (352) glue against 
 9ba0236 step06 salvage (3/5) supervisor: search.py (180) 
 [10:05:25] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [10:05:25] progress.json written — agent is running
+[11:01:07] POST /app-conversations -> 200 {"id": "a2cb683db2e24cf09198225db21ea5b2", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[11:01:18] conversation_id=191b004c7a024236ae83ab55998b26c3 sandbox_id=oh-agent-server-5pL75guIUuhCqpp3HrBPlM
+[11:01:18] sandbox container=oh-agent-server-5pL75guIUuhCqpp3HrBPlM
+[11:01:18] workspace probe: /workspace
+[11:01:18] chown .config rc=0
+[11:01:23] docker cp rc=0 :: 
+[11:01:23] repo in sandbox: dd098ac step07 increment 1 prompt: connector framework + RSS/Atom + GitHub releases (AO-F16 countermeasure: read real files)
+1b7aab8 AO-F17: zero-deliverable finished conversation; supervisor completes small deterministic increments directly (Step 06 accepted, 432d899)
+432d899 step06 increment 4 (su
+[11:01:25] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[11:01:25] progress.json written — agent is running

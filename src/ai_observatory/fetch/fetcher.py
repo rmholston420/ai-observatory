@@ -32,18 +32,27 @@ def fetch_bytes(
     limits: ResponseLimits,
     *,
     verify: bool = True,
+    headers: dict[str, str] | None = None,
 ) -> tuple[bytes, dict[str, object]]:
     """Fetch ``url`` under policy + limits; return (body, observation).
 
     ``observation`` carries request/response metadata (final URL, status,
-    hop count, timings) suitable for a ``fetch_observations`` row. Raises:
+    hop count, timings, and the ETag / Last-Modified headers when present)
+    suitable for a ``fetch_observations`` row and for connector cursor
+    state (conditional re-requests). Raises:
 
     - :class:`PolicyError` — the target (or a redirect hop) was refused;
     - :class:`LimitExceeded` — a response exceeded a configured limit;
     - :class:`SafeFetchError` — transport-level failure after the policy
       gate passed (DNS failure, connection refused, HTTP 5xx, ...).
+
+    ``headers`` are extra request headers (e.g. ``If-None-Match`` /
+    ``If-Modified-Since`` for conditional fetches); the policy gate is
+    applied identically, so conditional requests never bypass SSRF checks.
+    A 304 Not-Modified response is returned as an empty body with
+    ``response_status == 304`` (the caller treats it as "unchanged").
     """
-    client = build_client(policy, verify=verify, timeout=limits.max_seconds)
+    client = build_client(policy, verify=verify, timeout=limits.max_seconds, headers=headers)
     final_url = url
     # Pre-connection policy gate: the target (scheme, host form, port, and
     # every resolved address) is refused before any socket exists, so SSRF
@@ -107,6 +116,8 @@ def fetch_bytes(
         "headers_subset": {
             "content-type": response.headers.get("content-type"),
             "content-length": response.headers.get("content-length"),
+            "etag": response.headers.get("etag"),
+            "last-modified": response.headers.get("last-modified"),
         },
     }
     return bytes(body), observation
