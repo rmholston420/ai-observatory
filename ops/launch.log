@@ -99,3 +99,13 @@ a186543 Step 05 (partial 2, from stuck convo): fetcher
 e7dc39b Step 05 COMPLETE: evidence store (205) + 44-test offline SSRF suite + 2 live fetch tests;
 [05:34:06] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [05:34:06] progress.json written — agent is running
+[06:40:57] POST /app-conversations -> 200 {"id": "47952c8989d44063ade08f7347bfe9f7", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[06:41:08] conversation_id=bf8774156f3b4f4499fd749e2ea97ffc sandbox_id=oh-agent-server-4Bm1Svf0UB3125YNlgBMJD
+[06:41:08] sandbox container=oh-agent-server-4Bm1Svf0UB3125YNlgBMJD
+[06:41:08] workspace probe: /workspace
+[06:41:08] chown .config rc=0
+[06:41:13] docker cp rc=0 :: 
+[06:41:13] repo in sandbox: a04a0b9 AO-F16: agent writes glue vs hallucinated API; salvage skeleton, supervisor rewrites glue vs real API
+e5c326c step06 salvage (2/5) supervisor: rewrote evidence.py (352) glue against real API — salvaged convo wrote vs hallucinated parsing.registry/Block.kind/publish_version; now uses get_prof
+[06:41:15] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[06:41:15] progress.json written — agent is running

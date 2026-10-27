@@ -206,3 +206,60 @@ def jobs_retry(
 
 if __name__ == "__main__":
     sys.exit(app())
+
+
+@app.command()
+def search(
+    workspace: str = typer.Option(..., "--workspace", help="Workspace id (uuid)."),
+    document: str = typer.Option(..., "--document", help="Document id (uuid)."),
+    query: str = typer.Option(..., "--query", "-q", help="Lexical query text."),
+    limit: int = typer.Option(20, "--limit", "-n", help="Max blocks to return."),
+) -> None:
+    """Lexically search one document's blocks; print the same evidence JSON as the API."""
+    import uuid as _uuid
+
+    from ai_observatory.db import Records
+    from ai_observatory.db.models import WorkspaceModel
+    from ai_observatory.pipeline.search import search_blocks as _search_blocks
+
+    try:
+        workspace_id = _uuid.UUID(workspace)
+        document_id = _uuid.UUID(document)
+    except ValueError as exc:
+        typer.echo(f"error: workspace/document must be uuids: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+
+    settings = get_settings()
+    engine, session = _jobs_session()
+    try:
+        ws = session.get(WorkspaceModel, workspace_id)
+        if ws is None:
+            typer.echo(f"error: workspace {workspace_id} not found", err=True)
+            raise typer.Exit(code=1)
+        records = Records(session, settings.storage.artifact_root)
+        hits = _search_blocks(
+            session,
+            records,
+            workspace=ws,
+            document_id=document_id,
+            query=query,
+            limit=limit,
+        )
+        _print_json(
+            {
+                "query": query,
+                "results": [
+                    {
+                        "block_id": str(r.block_id),
+                        "kind": r.kind,
+                        "text": r.text,
+                        "locator": r.locator,
+                        "score": r.score,
+                    }
+                    for r in hits
+                ],
+            }
+        )
+    finally:
+        session.close()
+        engine.dispose()

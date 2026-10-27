@@ -12,12 +12,22 @@ from ai_observatory.pipeline.evidence import (
     inspect_block,
     resolve_locator,
 )
+from ai_observatory.pipeline.search import (
+    SearchResult,
+    rank_blocks,
+    search_blocks,
+    tokenize,
+)
 
 __all__ = [
     "BlockNotFound",
     "InspectBlockResult",
     "ImportParseResult",
+    "SearchResult",
     "import_and_parse",
     "inspect_block",
+    "rank_blocks",
     "resolve_locator",
+    "search_blocks",
+    "tokenize",
 ]
