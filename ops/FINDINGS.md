@@ -204,3 +204,21 @@ something we can fix to make OpenHands runs faster/more reliable here.
 - **Driver fix:** tar-sync now excludes build artifacts (dist/, tsbuildinfo)
   that confuse host-side eslint (host has no node_modules; the in-sandbox
   make check is authoritative).
+
+## AO-F15 — MEDIUM: agent commits an increment that doesn't pass the gate
+
+Observed Step 06 (1/5): the agent committed `d790b6f` (parsing package,
+306 lines) then died at 12.1M prompt tokens / 76 min **before** running
+`make check`. The commit carried 3 mypy `no-redef`/`attr-defined` errors
++ 1 ruff B007. The code was otherwise correct and 111 offline tests passed;
+the supervisor fixed the 4 findings in minutes.
+
+Implication: "agent committed" is NOT a gate signal (same class as AO-F12
+early-stop). Every salvage must be gate-verified on the host before it is
+trusted: `uv run mypy` + `ruff check` + `pytest -m "not db"`. Cheap, catches
+the increment-that-looks-right-but-doesn't-typecheck case.
+
+Countermeasure (applied): salvage → host gate → fix small findings →
+commit as "salvage (supervisor)" → fresh conversation seeded from the green
+tree. The fresh conversation then starts from working code, which is the
+single biggest de-risking factor for the remaining increments.
