@@ -24,11 +24,13 @@ from ai_observatory.db.models import (
     ClaimAssertionModel,
     ClaimEvidenceModel,
     ClaimModel,
+    ContentBlockModel,
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
     JobAttemptModel,
     JobModel,
+    ParseRunModel,
     PrincipalModel,
     PrincipalTokenModel,
     PublishedEffectModel,
@@ -126,6 +128,21 @@ def cleanup(db_session: Session):
             synchronize_session=False
         )
         db_session.query(ClaimModel).filter(ClaimModel.id.in_(claim_ids)).delete(
+            synchronize_session=False
+        )
+        # Evidence spine (Step 06): content blocks CASCADE off parse runs,
+        # parse runs RESTRICT off document versions — delete both before the
+        # versions go away (the ORM delete above does not cascade).
+        version_ids = select(DocumentVersionModel.id).where(
+            DocumentVersionModel.workspace_id == ws.id
+        )
+        parse_run_ids = select(ParseRunModel.id).where(
+            ParseRunModel.input_version_id.in_(version_ids)
+        )
+        db_session.query(ContentBlockModel).filter(
+            ContentBlockModel.parse_run_id.in_(parse_run_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(ParseRunModel).filter(ParseRunModel.id.in_(parse_run_ids)).delete(
             synchronize_session=False
         )
         for model in (

@@ -109,3 +109,13 @@ e7dc39b Step 05 COMPLETE: evidence store (205) + 44-test offline SSRF suite + 2 
 e5c326c step06 salvage (2/5) supervisor: rewrote evidence.py (352) glue against real API — salvaged convo wrote vs hallucinated parsing.registry/Block.kind/publish_version; now uses get_prof
 [06:41:15] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [06:41:15] progress.json written — agent is running
+[10:05:07] POST /app-conversations -> 200 {"id": "3a9dc552bf834f3785a18376c8840195", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[10:05:18] conversation_id=9183d1f179fe447fafa7f2811301b0c4 sandbox_id=oh-agent-server-2qKrQqD4mFOY9kzyh725Kr
+[10:05:18] sandbox container=oh-agent-server-2qKrQqD4mFOY9kzyh725Kr
+[10:05:19] workspace probe: /workspace
+[10:05:19] chown .config rc=0
+[10:05:23] docker cp rc=0 :: 
+[10:05:23] repo in sandbox: a7b3d0a step06 salvage (3/5) supervisor: search.py rank_blocks PEP695 generic [BlockT: _BlockLike] (UP047/UP049); API search route via EvidenceGate evidence.search; ao CLI search; 3 offline test files; gate green (mypy 34 files, ruff, pytest)
+9ba0236 step06 salvage (3/5) supervisor: search.py (180) 
+[10:05:25] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[10:05:25] progress.json written — agent is running

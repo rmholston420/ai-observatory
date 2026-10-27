@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import StatusBadge, { badgeStateFor, checkLabel } from './components/StatusBadge'
+import EvidencePanel from './components/EvidencePanel'
 import {
   fetchHealthz,
   fetchReadyz,
@@ -91,6 +92,8 @@ function App() {
           {refreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
+
+      <EvidencePanel />
     </main>
   )
 }
