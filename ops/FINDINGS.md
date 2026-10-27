@@ -288,3 +288,34 @@ direct, commit 2a78c98): a collection connector needs an INJECTABLE fetcher
 returning (body: bytes, observation: dict) — the default is
 `fetch.fetcher.fetch_bytes(url, policy, limits, headers=...)`;
 `store_fetched_bytes` belongs to the import path, not the parse path.
+
+---
+
+## AO-F19: mid-build error is still salvageable (commit step is the fragile part)
+
+Step 07c ERRORED at ~30 min, but all 5 deliverable files were written and
+the cli/main.py edit was on disk — only the git commit step never ran.
+Salvage: `docker cp` each file (absolute `/workspace/...` path),
+`git diff` for the modified tracked file, `git apply`, host `make check` —
+all 23 new tests passed on the FIRST host run, gate green, committed 90c285a.
+Rule: on a non-zero-artifact error, always salvage file-by-file before
+declaring loss; the agent's commit is the least durable part of its work.
+
+## AO-F20: DB integration creds — never hardcode
+
+The live DB password lives in the ao_pg container env. `ops/db_url.py`
+sources it at runtime (`export AIO_DATABASE_URL="$(python3 ops/db_url.py)"`).
+Prompts and scripts must not carry the literal password.
+
+## STEP 07 ACCEPTANCE CLOSURE (2026-10-27)
+
+All 8 spec tasks complete: 6 connectors (inc 1: rss-atom + github-releases,
+2a78c98; inc 2: watched-repo-files + arxiv + web-page + huggingface,
+aaa058b) + stdlib cron scheduler with per-slot idempotent backfill dispatch +
+collect job handler + coverage report (inc 3, 90c285a). Acceptance verified:
+pagination tested (github-releases page cursor, 10 inc-1 tests); conditional
+304 → no duplicate versions (test_collect); outage recovery fills window
+(test_scheduler backfill: 3 missed slots → exactly 3 jobs); failed collection
+visible (handler never raises on fetch/parse failure → coverage_status=error +
+result summary; ao collect coverage). Gate: make check EXIT=0; db-marked
+integration 25/25 green on live Postgres.
