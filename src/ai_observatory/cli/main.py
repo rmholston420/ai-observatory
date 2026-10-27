@@ -104,5 +104,103 @@ def version() -> None:
     typer.echo(__version__)
 
 
+jobs_app = typer.Typer(
+    name="jobs",
+    help="Inspect and retry durable jobs (needs AIO_DATABASE_URL).",
+    no_args_is_help=True,
+)
+app.add_typer(jobs_app, name="jobs")
+
+
+def _jobs_session():
+    """Open a session on the configured database (AIO_DATABASE_URL)."""
+    from ai_observatory.config import get_settings
+    from ai_observatory.db.engine import (
+        create_engine_from_settings,
+        make_session_factory,
+    )
+
+    settings = get_settings()
+    if not settings.storage.database_url:
+        typer.echo("error: AIO_DATABASE_URL is not set", err=True)
+        raise typer.Exit(code=2)
+    engine = create_engine_from_settings(settings)
+    return engine, make_session_factory(engine)()
+
+
+def _print_json(data) -> None:
+    typer.echo(json.dumps(data, indent=2, default=str))
+
+
+@jobs_app.command("list")
+def jobs_list(
+    status: str | None = typer.Option(
+        None, "--status", "-s", help="Filter by status (pending/leased/running/done/dead)."
+    ),
+    limit: int = typer.Option(50, "--limit", "-n", help="Max rows."),
+) -> None:
+    """List jobs (most recent first)."""
+    from ai_observatory.jobs.inspect import list_jobs
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(list_jobs(session, status=status, limit=limit))
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@jobs_app.command("show")
+def jobs_show(
+    ref: str = typer.Argument(..., help="Job id (uuid) or idempotency key."),
+) -> None:
+    """Show one job with its attempts and published effects."""
+    from ai_observatory.jobs.inspect import show_job
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(show_job(session, ref))
+    except LookupError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@jobs_app.command("dead-letter")
+def jobs_dead_letter(
+    limit: int = typer.Option(50, "--limit", "-n", help="Max rows."),
+) -> None:
+    """List dead-lettered jobs (status=dead)."""
+    from ai_observatory.jobs.inspect import list_dead
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(list_dead(session, limit=limit))
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@jobs_app.command("retry")
+def jobs_retry(
+    ref: str = typer.Argument(..., help="Job id (uuid) or idempotency key."),
+) -> None:
+    """Reset a done/dead job to pending so a worker re-claims it."""
+    from ai_observatory.jobs.inspect import retry_job
+    from ai_observatory.jobs.service import JobError
+
+    engine, session = _jobs_session()
+    try:
+        _print_json(retry_job(session, ref))
+    except (LookupError, JobError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
+    finally:
+        session.close()
+        engine.dispose()
+
+
 if __name__ == "__main__":
     sys.exit(app())

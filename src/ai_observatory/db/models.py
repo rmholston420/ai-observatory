@@ -1032,8 +1032,8 @@ class JobModel(Base):
     )
     kind: Mapped[str] = mapped_column(String(128), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
-    state: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
-    # state: pending | leased | running | waiting | done | dead_letter (spec §9.1)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    # status: pending | leased | running | done | dead (Step 04 queue vocabulary)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
@@ -1044,6 +1044,7 @@ class JobModel(Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fenced_token: Mapped[int | None] = mapped_column(Integer)
     last_error: Mapped[str | None] = mapped_column(Text)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -1092,6 +1093,42 @@ class JobEffectModel(Base):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
 
     __table_args__ = (UniqueConstraint("job_id", "effect_key", name="uq_job_effects"),)
+
+
+class PublishedEffectModel(Base):
+    """Global effect-deduplication ledger (Step 04 task 4).
+
+    An effect is an externally observable side effect a job may cause
+    (emit an event, update an external system, ...). It is keyed
+    deterministically (spec §9.4 key grammar, e.g.
+    ``fetch:{source_id}:{request_identity}:{poll_window}``). The (workspace,
+    effect_key) unique constraint makes ``INSERT ... ON CONFLICT DO NOTHING``
+    an atomic race gate: no matter how many workers race on the same effect
+    key, at most ONE published row can ever exist.
+    """
+
+    __tablename__ = "published_effects"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="SET NULL")
+    )
+    effect_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="SET NULL")
+    )
+    effect_kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The fencing token of the worker that published this effect (provenance).
+    fenced_token: Mapped[int | None] = mapped_column(Integer)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint("effect_key", name="uq_published_effects_key"),
+    )
 
 
 class ScheduleModel(Base):
