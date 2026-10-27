@@ -45,6 +45,11 @@ def fetch_bytes(
     """
     client = build_client(policy, verify=verify, timeout=limits.max_seconds)
     final_url = url
+    # Pre-connection policy gate: the target (scheme, host form, port, and
+    # every resolved address) is refused before any socket exists, so SSRF
+    # refusals surface as PolicyError, as documented. The transport re-checks
+    # the actually-connected address for DNS-rebinding defense.
+    policy.validate_url(final_url)
     try:
         response = client.get(final_url)
     except Exception as exc:  # httpx transport errors after policy passed
@@ -76,7 +81,9 @@ def fetch_bytes(
     started = time.monotonic()
     deadline = started + limits.max_seconds
     body = bytearray()
-    with response:
+    # httpx Response has no context-manager protocol (>=0.24); close the
+    # stream explicitly so the connection is released after the body gate.
+    try:
         for chunk in response.iter_bytes():
             if time.monotonic() > deadline:
                 raise FetchTimeout("response", int(limits.max_seconds))
@@ -88,6 +95,8 @@ def fetch_bytes(
                     limits.max_response_bytes,
                     f"body exceeds {limits.max_response_bytes} bytes",
                 )
+    finally:
+        response.close()
 
     observation: dict[str, object] = {
         "request_identity": url,

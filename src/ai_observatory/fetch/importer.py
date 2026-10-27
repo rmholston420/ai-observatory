@@ -85,7 +85,7 @@ def resolve_import_path(target: str | Path, allowed_roots: list[Path]) -> Path:
 def _all_components_inside(resolved: Path, root: Path) -> bool:
     """Check the physical parent chain of ``resolved`` stays under ``root``."""
     parent = resolved.parent
-    while len(parent) >= len(root):
+    while len(parent.parts) >= len(root.parts):
         if not _inside(parent, root):
             return False
         if parent == root:

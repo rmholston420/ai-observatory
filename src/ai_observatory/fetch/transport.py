@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import ipaddress
 import ssl
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator
 
 import httpcore
 import httpx
@@ -113,7 +113,7 @@ class PolicyGuardBackend(NetworkBackend):
         port: int,
         timeout: float | None = None,
         local_address: str | None = None,
-        socket_options: Sequence[SOCKET_OPTION] | None = None,
+        socket_options: Iterable[SOCKET_OPTION] | None = None,
     ) -> NetworkStream:
         host_n = normalize_host(host)
         try:
@@ -133,7 +133,7 @@ class PolicyGuardBackend(NetworkBackend):
         self,
         path: str,
         timeout: float | None = None,
-        socket_options: Sequence[SOCKET_OPTION] | None = None,
+        socket_options: Iterable[SOCKET_OPTION] | None = None,
     ) -> NetworkStream:
         raise httpcore.ConnectError("unix sockets are not allowed for fetches")
 
@@ -155,7 +155,7 @@ class _SyncByteStream(httpx.SyncByteStream):
 
     def __iter__(self) -> Iterator[bytes]:
         try:
-            yield from self._response
+            yield from self._response.iter_stream()
         finally:
             self.close()
 

@@ -24,7 +24,7 @@ import ipaddress
 import socket
 from dataclasses import dataclass, field
 from typing import Protocol
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 CLOUD_METADATA_ADDRESSES = frozenset(
     {ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254")}
@@ -61,6 +61,14 @@ def stdlib_resolver(host: str, port: int) -> list[ipaddress.IPv4Address | ipaddr
         if ip not in addresses:
             addresses.append(ip)
     return addresses
+
+
+class _StdlibResolver:
+    """Protocol-shaped wrapper around :func:`stdlib_resolver` (mypy can't
+    match a bare function to the ``Resolver`` protocol structurally here)."""
+
+    def resolve(self, host: str, port: int) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+        return stdlib_resolver(host, port)
 
 
 def check_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
@@ -106,7 +114,7 @@ def is_ip_literal(host: str) -> bool:
     return True
 
 
-def port_of_url(parts: urlsplit.SplitResult) -> int:
+def port_of_url(parts: SplitResult) -> int:
     return parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
 
 
@@ -124,7 +132,7 @@ class FetchPolicy:
     resolver: Resolver | None = None
 
     def resolver_for(self) -> Resolver:
-        return self.resolver if self.resolver is not None else stdlib_resolver
+        return self.resolver if self.resolver is not None else _StdlibResolver()
 
     def validate_resolved(
         self,
@@ -184,7 +192,7 @@ class FetchPolicy:
             raise PolicyError(f"host resolves to {len(addresses)} addresses (max {max_addresses})")
         self.validate_resolved(host, addresses)
 
-    def _check_url_structure(self, parts: urlsplit.SplitResult) -> None:
+    def _check_url_structure(self, parts: SplitResult) -> None:
         if parts.scheme not in self.allowed_schemes:
             raise PolicyError(f"scheme {parts.scheme!r} is not allowed")
         if "@" in parts.netloc:

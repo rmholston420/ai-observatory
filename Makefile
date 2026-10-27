@@ -37,7 +37,7 @@ typecheck:
 	cd frontend && $(NPM) run typecheck
 
 test-unit:
-	$(UV) run pytest -q
+	$(UV) run pytest -q -m "not db"
 	cd frontend && $(NPM) test
 
 migrate:

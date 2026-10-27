@@ -65,7 +65,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/unit"]
+testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 markers = [
