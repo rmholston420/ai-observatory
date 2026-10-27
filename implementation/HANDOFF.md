@@ -1,24 +1,47 @@
 # AI Observatory — Handoff
 
-Last updated: 2026-10-26, end of Step 03.
+Last updated: 2026-10-27, end of Step 04.
 
 ## Where we are
 
-Steps 00–03 are complete and VALIDATED. The repository now has the
+Steps 00–04 are complete and VALIDATED. The repository now has the
 implementation ledger, environment baseline, ADR-0001, the pinned dependency
 matrix, the Step 01 scaffold (FastAPI backend, Vite/React frontend, `ao`
 CLI, offline CI gate), the Step 02 database + artifact spine (Alembic
 migrations against host Postgres 16 + pgvector, content-addressed immutable
 artifact store, workspace/principal/source/document/version records,
-integrity verification, migration docs), and the Step 03 authentication +
+integrity verification, migration docs), the Step 03 authentication +
 authorization layer (`src/ai_observatory/auth/`: SHA-256-only service tokens,
 deny-by-default scopes, per-workspace validity, append-only audit of every
 allow/deny, admin-scoped token operations, no-downtime rotation + immediate
-revocation; migration f00d1e2a3b4c). See TASKS.md for the step-by-step
-completion records. BUILD_SPEC.md and AGENTS.md were untouched.
+revocation; migration f00d1e2a3b4c), and the Step 04 durable jobs layer
+(`src/ai_observatory/jobs/`: queue with transactional leasing
+FOR UPDATE SKIP LOCKED + hot-path indexes, monotonic fencing tokens,
+fencing-checked heartbeat, retries with exponential backoff, dead-letter
+after max_attempts, per-attempt records, global `published_effects` dedup
+gate via `INSERT ... ON CONFLICT (effect_key) DO NOTHING`, worker runtime,
+inspect module, `ao jobs` CLI; migration 9a3f5c1d8e02 renames
+`jobs.state` → `jobs.status` in-transaction and adds `jobs.finished_at` +
+the dedup table). Alembic head is now `9a3f5c1d8e02`. See TASKS.md for the
+step-by-step completion records. BUILD_SPEC.md and AGENTS.md were untouched.
 
-## What Step 04 and later need (carried over)
+## What Step 05 and later need (carried over)
 
+- **Durable jobs convention (Step 04):** any unit of work that touches the
+  network or an external service runs as a durable job, not inline. Dispatch
+  with `JobsService.submit(session, kind, payload, idempotency_key=...)` —
+  the key is a stable natural key (spec §9.4 style, e.g.
+  `fetch:{source_id}:{request_identity}:{poll_window}`); resubmitting under a
+  finished key is a no-op. Workers register handlers and run via
+  `jobs.worker.Worker.run_job(handler)`; handlers use
+  `ctx.services.heartbeat()` for long work and `ctx.services.publish_effect(Effect(...))`
+  for external effects (deduped globally by `effect_key` in
+  `published_effects` — at-least-once delivery, idempotent effects; never
+  assume exactly-once execution). Jobs are fencing-protected: a commit or
+  heartbeat with a stale `fenced_token` raises `FencingError`, so a zombie
+  from an expired lease can never commit. Failures retry with exponential
+  backoff (capped) up to `max_attempts`, then land in `dead`; operators
+  inspect/retry via `ao jobs list/show/dead/retry`.
 - **DB access pattern:** connect via `ai_observatory.db.engine` (engine/session
   factories built from `AIO_DATABASE_URL` / `AIO_STORAGE__DATABASE_URL`). The
   host DB is at `172.17.0.1:8402` (user `ao`, db `ai_observatory`). Unit tests
@@ -46,7 +69,7 @@ completion records. BUILD_SPEC.md and AGENTS.md were untouched.
   administrator).
 - **Alembic conventions:** URL comes from app settings in `alembic/env.py`
   (never stored in `alembic.ini`); keep the `0001` pgvector-extension revision
-  first; head is currently `f00d1e2a3b4c`.
+  first; head is currently `9a3f5c1d8e02` (Step 04 durable jobs).
 - **Migrations/rollback/recovery:** documented in
   `docs/architecture/migrations.md` — follow it for any schema change.
 
@@ -159,6 +182,69 @@ follow_up_tasks:
   - wire auth into API/MCP endpoints during Step 06/16
 ```
 
+## Step 04 completion record (spec §5.4)
+
+```text
+task_id: step-04-durable-jobs
+status: VALIDATED
+files_changed:
+  - src/ai_observatory/jobs/service.py     (queue: submit/claim/heartbeat/commit/fail/reset,
+                                            fencing, retries+backoff, dead-letter,
+                                            published_effects dedup gate)
+  - src/ai_observatory/jobs/worker.py      (worker runtime: claim → handler outside txn →
+                                            fenced commit; WorkerServices heartbeat/publish)
+  - src/ai_observatory/jobs/inspect.py     (job_to_dict, list_jobs/show_job/list_dead/retry_job)
+  - src/ai_observatory/jobs/__init__.py    (public API)
+  - src/ai_observatory/db/models.py        (JobModel status vocab + finished_at,
+                                            JobAttemptModel, PublishedEffectModel)
+  - src/ai_observatory/cli/main.py         (ao jobs list/show/dead/retry)
+  - alembic/versions/20261027-9a3f5c1d8e02_step04_durable_jobs.py
+                                            (state→status rename mapped in-transaction,
+                                            finished_at, hot-path indexes, published_effects)
+  - tests/integration/test_jobs_live.py    (5 live acceptance tests)
+  - tests/integration/conftest.py          (cleanup for jobs/attempts/effects tables)
+migration_ids: 9a3f5c1d8e02
+tests_added:
+  - live (@pytest.mark.db, throwaway DB ao_step04): test_jobs_live
+    (race gate, stale fencing, replay idempotency, backoff→dead-letter,
+     killed-worker re-claim)
+commands_run:
+  - psql: DROP DATABASE IF EXISTS ao_step04; CREATE DATABASE ao_step04
+  - AIO_DATABASE_URL=.../ao_step04 uv run alembic upgrade head  (head 9a3f5c1d8e02)
+  - AIO_DATABASE_URL=.../ao_step04 uv run pytest tests -m db -v
+    (21 passed, 67 deselected: 11 auth + 5 spine + 5 jobs)
+  - make check  (ruff, ruff format, eslint, mypy, 67 unit tests, tsc, vitest 9 — green, offline)
+actual_results:
+  - Gate 1 RACE: 2 workers claim the same job and both commit the same
+    effect_key → exactly ONE row in published_effects (ON CONFLICT DO NOTHING
+    gate; 4 sequential claims of one key → exactly 1 True verdict)
+  - Gate 2 FENCING: heartbeat and commit with a stale fenced_token raise
+    FencingError; the stale worker's commit cannot flip job status
+  - Gate 3 REPLAY: resubmit under an existing finished idempotency key →
+    no new job row, existing handle returned; operator retry (reset_job)
+    re-runs the job and the same effect_key still yields ONE published row
+  - Gate 4 DEAD-LETTER: handler failing every attempt → attempts recorded
+    with growing backoff (available_at increasing), status 'dead' after
+    max_attempts, ao-jobs-style dead listing (inspect.list_dead) returns it
+  - Gate 5 KILL: worker A claims and 'dies' (lease expired, no commit);
+    worker B re-claims after lease expiry; A's zombie commit is rejected
+    (stale fence); B's commit publishes the effect exactly once, status done
+  - Implementation bug fixed by live testing: psycopg3 reports rowcount=-1
+    for INSERT ... ON CONFLICT DO NOTHING; commit-time dedup verdict now
+    verifies the pre-chosen published_effects row id inside the same
+    transaction (service._winned_insert / _winned)
+  - Offline make check green (67 unit tests, zero DB access); full db suite
+    21/21 on ao_step04
+known_limitations:
+  - Jobs are dispatched and run in-process (no long-lived daemon yet);
+    Steps 06–08 will drive them (fetch/parse/import jobs).
+  - Worker identity is per-Worker-instance UUID; multi-process deployment
+    later just uses distinct worker_ids (already supported).
+follow_up_tasks:
+  - step-05-safe-fetch
+  - dispatch real work (fetch/parse/import) through JobsService in Step 06
+```
+
 ## Open items the operator should know
 
 - **B-01 (RESOLVED)**: embedding endpoint is reachable at `172.17.0.1:8091`.
@@ -174,11 +260,15 @@ follow_up_tasks:
   context window (endpoint reports 98304 at runtime). Needed before Step 11/15
   live-model work.
 
-## Next bounded task (Step 04 — not started)
+## Next bounded task (Step 05 — not started)
 
-Durable jobs: queue schema, leasing/fencing/heartbeat, retries, dead-letter,
-effect dedup, worker-kill tests. Add new tables via a fresh Alembic revision
-(head is currently `f00d1e2a3b4c`; do not edit applied revisions). Reuse the
-Step 03 auth layer for any worker-facing operations (`verify_token` +
-`require` + `record_decision`), and continue using throwaway acceptance DBs.
-See "What Step 04 and later need" above and TASKS.md step 04.
+Safe fetch and local import: safe-fetch policy, limits, redirect/DNS
+protections, allowed roots, raw evidence storage, malicious URL tests.
+Implement fetch as a durable job dispatched through `JobsService` (spec §9;
+see the Step 04 convention above) so the queue/fencing/dead-letter machinery
+is exercised by real work from the start. Add new tables via a fresh Alembic
+revision (head is currently `9a3f5c1d8e02`; do not edit applied revisions).
+Reuse the Step 03 auth layer for any worker-facing operations (`verify_token`
++ `require` + `record_decision`), and continue using throwaway acceptance DBs
+(e.g. `ao_step05`). See "What Step 05 and later need" above and TASKS.md
+step 05.

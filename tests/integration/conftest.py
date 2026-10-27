@@ -27,8 +27,11 @@ from ai_observatory.db.models import (
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
+    JobAttemptModel,
+    JobModel,
     PrincipalModel,
     PrincipalTokenModel,
+    PublishedEffectModel,
     SourceModel,
     SourcePolicyModel,
     WorkspaceModel,
@@ -107,6 +110,21 @@ def cleanup(db_session: Session):
         db_session.query(PrincipalTokenModel).filter(
             PrincipalTokenModel.principal_id.in_(principal_ids)
         ).delete(synchronize_session=False)
+        # Jobs (Step 04): published_effects reference jobs (SET NULL) and the
+        # workspace (SET NULL); job_attempts cascade off jobs. Delete the
+        # effect rows, then attempts, then jobs before the workspace goes away
+        # (its id is what ties them to this test's namespace).
+        ws_job_ids = select(JobModel.id).where(JobModel.workspace_id == ws.id)
+        db_session.query(PublishedEffectModel).filter(
+            (PublishedEffectModel.workspace_id == ws.id)
+            | PublishedEffectModel.job_id.in_(ws_job_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(JobAttemptModel).filter(JobAttemptModel.job_id.in_(ws_job_ids)).delete(
+            synchronize_session=False
+        )
+        db_session.query(JobModel).filter(JobModel.id.in_(ws_job_ids)).delete(
+            synchronize_session=False
+        )
         db_session.query(ClaimModel).filter(ClaimModel.id.in_(claim_ids)).delete(
             synchronize_session=False
         )

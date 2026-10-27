@@ -108,3 +108,44 @@ something we can fix to make OpenHands runs faster/more reliable here.
 - :8090 cumulative prompt/completion token deltas (generation rate)
 - repo: py/ts file counts, git commit count, head, dirty files
 - infra: openhands-app up, sandbox count, GPU util + power
+
+## AO-F11 — HIGH (harness API quirk): conversation status is `execution_status`, not `status`
+- **Symptom:** the Step 03 terminal-state watchdog printed `status=None` for
+  12 hours and never fired, even though the conversation had finished minutes
+  after launch. My waiter polled `conv.get("status")` — that field does not
+  exist in the app-conversations list payload.
+- **Real schema:** `GET /api/v1/app-conversations?ids=<CID>` returns items with
+  `execution_status` (agent lifecycle: running/finished/error/...) and a
+  separate `sandbox_status` (docker: RUNNING/...). There is no `status` key.
+- **Fix:** waiter now reads `execution_status` (falls back to `status`).
+- **Lesson:** before building a poller on an unknown API, dump ONE real
+  response and read the actual keys — do not guess field names from the
+  resource name. Cost of the guess here: ~12h of unmonitored build time
+  (the conversation had finished; nothing was lost, but the auto-advance
+  loop did not run).
+
+## AO-F12 — MEDIUM (prompt/agent behavior): agent stops early with partial uncommitted work
+- **Symptom:** Step 04 reported execution_status=finished at 78.8 min, but the
+  milestone was incomplete: uncommitted migration + modified models.py, no
+  jobs module, no tests, no commit. The agent simply stopped (no cap, no
+  stuck, no LLM error — :8090 healthy, only a non-fatal codebase-index MCP
+  EACCES).
+- **Probable cause:** our prompt ends with "Then stop and report." The model
+  read that as license to stop once it had made *some* progress, not only
+  when the definition of done was met.
+- **Fix:** (1) nudge with explicit gap list (what IS on disk vs what is
+  missing) — resumed fine; (2) prompt template change: replace "Then stop
+  and report" with "Only stop when EVERY task is done, tests pass, and the
+  working tree is committed; otherwise keep going."
+- **Lesson:** the agent's "finish" signal is not trustworthy as a completion
+  gate — the host-side acceptance check (our verify-then-commit loop) is the
+  real gate. The watchdog's job is to page the verifier, and the verifier
+  must check disk state, never trust status alone.
+- **Repeat (Step 04 resume):** the hardened stop-condition did NOT prevent a
+  second early stop (30 min in): 834-line jobs module on disk (claim/commit/
+  heartbeat/dispatch/effects/dead-letter all present) but no tests, no STATUS
+  update, no commit. The model's default is to stop at a *natural pause*
+  regardless of prompt wording — the only reliable countermeasure is the
+  host-side verify-then-nudge loop we are already running. Treat early-stop
+  as EXPECTED behavior for this model at milestone boundaries; budget a nudge
+  per milestone.

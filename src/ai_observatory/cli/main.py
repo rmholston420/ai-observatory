@@ -13,6 +13,8 @@ from pathlib import Path
 
 import typer
 from alembic.config import Config as AlembicConfig
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from ai_observatory.config import get_settings
 from ai_observatory.health import liveness, readiness, validate_settings
@@ -112,7 +114,7 @@ jobs_app = typer.Typer(
 app.add_typer(jobs_app, name="jobs")
 
 
-def _jobs_session():
+def _jobs_session() -> tuple[Engine, Session]:
     """Open a session on the configured database (AIO_DATABASE_URL)."""
     from ai_observatory.config import get_settings
     from ai_observatory.db.engine import (
@@ -128,7 +130,7 @@ def _jobs_session():
     return engine, make_session_factory(engine)()
 
 
-def _print_json(data) -> None:
+def _print_json(data: object) -> None:
     typer.echo(json.dumps(data, indent=2, default=str))
 
 
@@ -162,7 +164,7 @@ def jobs_show(
         _print_json(show_job(session, ref))
     except LookupError as exc:
         typer.echo(str(exc), err=True)
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from exc
     finally:
         session.close()
         engine.dispose()
@@ -196,7 +198,7 @@ def jobs_retry(
         _print_json(retry_job(session, ref))
     except (LookupError, JobError) as exc:
         typer.echo(str(exc), err=True)
-        raise typer.Exit(code=1)
+        raise typer.Exit(code=1) from exc
     finally:
         session.close()
         engine.dispose()

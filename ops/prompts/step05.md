@@ -40,4 +40,4 @@ Continue from Step 04. Work ONLY on Step 05 this turn. Read first:
 
 ## Definition of done
 All six tasks, all four acceptance cases proven, `make check` green offline,
-STATUS/HANDOFF updated, committed. Then stop and report.
+STATUS/HANDOFF updated, committed. Only stop when EVERY task is done, its tests pass, and the working tree is fully committed; otherwise keep working.

@@ -7,7 +7,10 @@ unit-testable offline against SQLite.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
+from datetime import datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -15,16 +18,16 @@ from ai_observatory.db.models import JobAttemptModel, JobModel
 from ai_observatory.jobs.service import JobError, JobsService
 
 
-def _iso(value) -> str | None:
+def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
 def job_to_dict(
     job: JobModel,
     attempts: list[JobAttemptModel] | None = None,
-    effects: list | None = None,
-) -> dict:
-    d: dict = {
+    effects: list[Any] | None = None,
+) -> dict[str, Any]:
+    d: dict[str, Any] = {
         "id": str(job.id),
         "kind": job.kind,
         "workspace": str(job.workspace_id) if job.workspace_id else None,
@@ -73,19 +76,17 @@ def list_jobs(
     session: Session,
     status: str | None = None,
     limit: int = 50,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     svc = JobsService(session)
     return [job_to_dict(j) for j in svc.list_jobs(status=status, limit=limit)]
 
 
-def show_job(session: Session, ref: str) -> dict:
+def show_job(session: Session, ref: str) -> dict[str, Any]:
     """Resolve ``ref`` as a job id (hex uuid) or idempotency key."""
     svc = JobsService(session)
     job = None
-    try:
+    with contextlib.suppress(ValueError):
         job = svc.get_job(uuid.UUID(ref))
-    except ValueError:
-        pass
     if job is None:
         job = svc.get_job_by_key(ref)
     if job is None:
@@ -97,25 +98,21 @@ def show_job(session: Session, ref: str) -> dict:
     )
 
 
-def list_dead(session: Session, limit: int = 50) -> list[dict]:
+def list_dead(session: Session, limit: int = 50) -> list[dict[str, Any]]:
     return list_jobs(session, status="dead", limit=limit)
 
 
-def retry_job(session: Session, ref: str) -> dict:
+def retry_job(session: Session, ref: str) -> dict[str, Any]:
     """Operator retry: reset a ``done``/``dead`` job to pending (fence bump)."""
     svc = JobsService(session)
     job = None
-    try:
+    with contextlib.suppress(ValueError):
         job = svc.get_job(uuid.UUID(ref))
-    except ValueError:
-        pass
     if job is None:
         job = svc.get_job_by_key(ref)
     if job is None:
         raise LookupError(f"no job found for {ref!r}")
     if not svc.reset_job(job.id):
-        raise JobError(
-            f"job {job.id} is {job.status!r}; only 'done' or 'dead' jobs can be retried"
-        )
+        raise JobError(f"job {job.id} is {job.status!r}; only 'done' or 'dead' jobs can be retried")
     session.commit()
     return job_to_dict(svc.get_job(job.id))  # type: ignore[arg-type]

@@ -32,10 +32,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from typing import Any, cast
 
 from sqlalchemy import DateTime, bindparam, func, select, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -67,6 +69,12 @@ def _as_uuid(value: object) -> uuid.UUID:
 _TID = bindparam("id", type_=PGUUID(as_uuid=True))
 _TNOW = bindparam("now", type_=DateTime(timezone=True))
 _TJSON = bindparam("p", type_=JSONB)
+
+
+def _rowcount(res: object) -> int:
+    """Rows touched by a raw-SQL execute (``Result.rowcount`` without the generic cast)."""
+    return int(cast(Any, res).rowcount)
+
 
 _CLAIM_SQL = text(
     """
@@ -204,7 +212,7 @@ class Effect:
 
     key: str
     kind: str
-    payload: dict | None = None
+    payload: dict[str, object] | None = None
 
 
 @dataclass
@@ -214,7 +222,7 @@ class JobHandle:
     job_id: uuid.UUID
     fenced_token: int
     lease_expires_at: datetime
-    payload: dict
+    payload: dict[str, object]
     kind: str
     workspace_id: uuid.UUID | None = None
     attempts: int = 1  # includes the attempt in flight
@@ -252,7 +260,7 @@ class JobsService:
         self,
         kind: str,
         idempotency_key: str,
-        payload: dict,
+        payload: dict[str, object],
         workspace_id: uuid.UUID | None = None,
         max_attempts: int = 3,
     ) -> tuple[JobModel, bool]:
@@ -350,7 +358,7 @@ class JobsService:
                 "now": now,
             },
         )
-        if res.rowcount == 0:
+        if _rowcount(res) == 0:
             raise FencingError(f"fence {fence} no longer owns job {job_id}")
         return expiry
 
@@ -361,7 +369,7 @@ class JobsService:
         job_id: uuid.UUID,
         worker_id: uuid.UUID,
         fence: int,
-        result: dict | None = None,
+        result: dict[str, object] | None = None,
         effects: list[Effect] | None = None,
     ) -> None:
         """Finish the job as ``done`` and publish its effects — one transaction.
@@ -395,7 +403,7 @@ class JobsService:
                 "p": merged_payload,
             },
         )
-        if res.rowcount == 0:
+        if _rowcount(res) == 0:
             raise FencingError(f"fence {fence} cannot commit job {job_id}")
         # The sessions in this codebase are built with ``expire_on_commit=False``
         # and the state change above is raw SQL, so the identity-mapped object
@@ -456,7 +464,7 @@ class JobsService:
                 "now": now,
             },
         )
-        if res.rowcount == 0:
+        if _rowcount(res) == 0:
             raise FencingError(f"fence {fence} cannot fail job {job_id}")
         self.session.refresh(job)
         self.session.add(
@@ -487,13 +495,24 @@ class JobsService:
         So the record number is the count of already-logged attempts + 1.
         """
         n = self.session.scalar(
-            select(func.count(JobAttemptModel.id)).where(
-                JobAttemptModel.job_id == job_id
-            )
+            select(func.count(JobAttemptModel.id)).where(JobAttemptModel.job_id == job_id)
         )
         return int(n or 0) + 1
 
     # -- effect deduplication -------------------------------------------------
+
+    @staticmethod
+    def _winned_insert(session: Session, row_id: uuid.UUID) -> bool:
+        """True when the ON CONFLICT DO NOTHING insert actually inserted.
+
+        psycopg3 reports ``rowcount = -1`` for ``ON CONFLICT DO NOTHING``
+        (it cannot know whether the conflict fired), so the rowcount is not
+        the gate signal. The insert ran in the ambient transaction, so a
+        same-transaction read by ``row id`` sees exactly this insert's
+        result: the row exists iff WE won (an earlier publisher's row has a
+        different id; a conflicting insert left nothing with ours).
+        """
+        return session.get(PublishedEffectModel, row_id) is not None
 
     def _publish_effects(
         self, job: JobModel, fence: int, effects: list[Effect]
@@ -507,8 +526,9 @@ class JobsService:
         out: list[tuple[Effect, bool]] = []
         for fx in effects:
             now = self._now()
+            row_id = uuid.uuid4()
             stmt = pg_insert(PublishedEffectModel).values(
-                id=uuid.uuid4(),
+                id=row_id,
                 workspace_id=job.workspace_id,
                 effect_key=fx.key,
                 job_id=job.id,
@@ -518,8 +538,8 @@ class JobsService:
                 published_at=now,
                 schema_version=SCHEMA_VERSION,
             )
-            res = self.session.execute(stmt.on_conflict_do_nothing())
-            out.append((fx, res.rowcount == 1))
+            self.session.execute(stmt.on_conflict_do_nothing())
+            out.append((fx, self._winned_insert(self.session, row_id)))
         return out
 
     def publish_effect(self, fx: Effect) -> bool:
@@ -530,8 +550,9 @@ class JobsService:
         atomic gate, so racing publishers get at most one True.
         """
         now = self._now()
+        row_id = uuid.uuid4()
         stmt = pg_insert(PublishedEffectModel).values(
-            id=uuid.uuid4(),
+            id=row_id,
             workspace_id=None,
             effect_key=fx.key,
             job_id=None,
@@ -541,8 +562,8 @@ class JobsService:
             published_at=now,
             schema_version=SCHEMA_VERSION,
         )
-        res = self.session.execute(stmt.on_conflict_do_nothing())
-        return res.rowcount == 1
+        self.session.execute(stmt.on_conflict_do_nothing())
+        return self._winned_insert(self.session, row_id)
 
     # -- operator inspection / retry --------------------------------------------
 
@@ -597,4 +618,4 @@ class JobsService:
             _RESET_SQL,
             {"job_id": job_id, "now": self._now()},
         )
-        return res.rowcount == 1
+        return _rowcount(res) == 1

@@ -24,3 +24,19 @@ f2eead3 Fix milestone driver: null initial_message + search resolve + docker cp 
 [05:47:58] sandbox container=oh-agent-server-SLf6WdqnrrFlANGdXc4WR
 [05:47:58] workspace probe: /workspace
 [05:47:59] chown .config rc=0
+[19:12:14] POST /app-conversations -> 200 {"id": "5cb937beb6114bfca3f1496e391a46a1", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[19:12:25] conversation_id=6705800edf1644ed998b464b010bc467 sandbox_id=oh-agent-server-VikUFm6hl3vWF3pGoN3jf
+[19:12:25] sandbox container=oh-agent-server-VikUFm6hl3vWF3pGoN3jf
+[19:12:25] workspace probe: /workspace
+[19:12:25] chown .config rc=0
+[19:12:26] docker cp rc=0 :: 
+[19:12:26] repo in sandbox: 2532694 Step 03 (agent-produced, verified): auth/authz — fresh-DB alembic clean, 12/12 live acceptance (3 identity-gate 403s), make check offline
+cf781bc AO-F10: driver chown /workspace after seed (uid-mismatch EACCES on seeded files); host perms normalized
+360ad2d watchdog wait_terminal.py + pre-wr
+[19:12:27] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[19:12:27] progress.json written — agent is running
+[23:34:51] POST /app-conversations -> 200 {"id": "4fda8c1cc84f4acb9e5160dff944b63e", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[23:35:02] conversation_id=22e4f87a01034343891e5d62d137afc6 sandbox_id=oh-agent-server-3de7W9y4nA6fjwtRgiaPex
+[23:35:02] sandbox container=oh-agent-server-3de7W9y4nA6fjwtRgiaPex
+[23:35:02] workspace probe: /workspace
+[23:35:02] chown .config rc=0

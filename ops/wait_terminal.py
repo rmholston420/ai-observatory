@@ -17,6 +17,8 @@ def get_status():
     conv = items[0] if items else None
     if not conv:
         return None, "conv null"
+    # NOTE (AO-F11): the field is execution_status (not status/state).
+    # sandbox_status is the docker container state; execution_status is the agent.
     return conv, None
 
 def main():
@@ -27,9 +29,10 @@ def main():
     while True:
         conv, err = get_status()
         if conv:
-            st = conv.get("status") or conv.get("state")
+            st = conv.get("execution_status") or conv.get("status")
+            sst = conv.get("sandbox_status")
             elapsed = int((time.time() - start) / 60)
-            line = f"[{elapsed}m] status={st}"
+            line = f"[{elapsed}m] exec={st} sandbox={sst}"
             if line != last:
                 print(line, flush=True)
                 last = line

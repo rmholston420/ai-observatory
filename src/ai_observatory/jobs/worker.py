@@ -33,7 +33,7 @@ from ai_observatory.jobs.service import Effect, JobHandle, JobsService
 log = logging.getLogger(__name__)
 
 # handler(handle, services) -> (result, effects)
-Handler = Callable[["WorkerContext"], tuple[dict | None, list[Effect]]]
+Handler = Callable[["WorkerContext"], tuple[dict[str, object] | None, list[Effect]]]
 
 
 @dataclass
@@ -41,7 +41,7 @@ class WorkerContext:
     """Handed to the handler for a claimed job."""
 
     handle: JobHandle
-    services: JobsService
+    services: object
 
 
 class Worker:
@@ -83,9 +83,7 @@ class Worker:
         """
         session = self.session_factory()
         try:
-            self._services(session).heartbeat(
-                handle.job_id, self.worker_id, handle.fenced_token
-            )
+            self._services(session).heartbeat(handle.job_id, self.worker_id, handle.fenced_token)
             session.commit()
         except Exception:
             session.rollback()
@@ -148,7 +146,7 @@ class Worker:
         self,
         handle: JobHandle,
         *,
-        result: dict | None = None,
+        result: dict[str, object] | None = None,
         effects: list[Effect] | None = None,
         error: str | None = None,
     ) -> None:
@@ -157,8 +155,11 @@ class Worker:
         try:
             if error is None:
                 svc.commit_job(
-                    handle.job_id, self.worker_id, handle.fenced_token,
-                    result=result, effects=effects,
+                    handle.job_id,
+                    self.worker_id,
+                    handle.fenced_token,
+                    result=result,
+                    effects=effects,
                 )
             else:
                 svc.fail_job(handle.job_id, self.worker_id, handle.fenced_token, error)

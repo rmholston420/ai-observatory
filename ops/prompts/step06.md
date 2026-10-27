@@ -48,5 +48,5 @@ import → store → parse → search → inspect evidence
 ## Definition of done
 The full `import → store → parse → search → inspect` chain runs and is proven
 by a passing live test, `make check` green offline (pipeline test marked db),
-STATUS/HANDOFF updated, committed. Then stop and report exactly what the slice
+STATUS/HANDOFF updated, committed. Only stop when the working tree is fully committed and the pipeline test passes; then report exactly what the slice
 does and show the test output.

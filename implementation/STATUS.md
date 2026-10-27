@@ -1,6 +1,6 @@
 # AI Observatory — Implementation Status Board
 
-Updated: 2026-10-26 (Step 03)
+Updated: 2026-10-27 (Step 04)
 
 Allowed statuses (spec §5.4): NOT_STARTED, IN_PROGRESS, BLOCKED, IMPLEMENTED,
 VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
@@ -11,7 +11,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 | 01 | Scaffold backend, frontend, and commands | VALIDATED | 2026-10-26. Python package (FastAPI/Pydantic v2, uv, exact Step 00 pins, uv.lock committed), Vite/React/TS frontend (package-lock.json committed), typed pydantic-settings with `AIO_` env overrides and spec §6.1 `AIO_DATABASE_URL` alias, `/healthz` + `/readyz` (DB check guarded, off by default), `ao` CLI (typer), ruff+mypy+pytest+eslint+tsc configs, Make targets (bootstrap/lint/typecheck/test-unit/test-frontend/check/clean), CI with offline tests. Verified: 19/19 backend + 9/9 frontend unit tests pass with zero network/model/DB access; ruff/mypy/eslint/tsc clean; live `/healthz` 200 and `/readyz` 200; `vite preview` page rendered backend readiness (Ready / settings: ok / database: skipped / liveness ok); fresh-clone bootstrap + `make check` from clean state pass. See TASKS.md step 01 record and HANDOFF.md. |
 | 02 | Database and artifact spine | VALIDATED | 2026-10-26. Alembic migrations (0001 pgvector ext + c83ce720201b 58-table spine, committed), workspace/principal/source/document/version records, content-addressed immutable artifact store (sha256, .partial+fsync+rename, publish-after-durable-bytes), read-time re-hash integrity + quarantine, `ao db migrate/migrate-down/current`, `make migrate/migrate-down/test-db`, `docs/architecture/migrations.md`. Verified LIVE against 172.17.0.1:8402: round-trip sha256 byte-for-byte, duplicate bytes → one artifact row, interrupted publish leaves no dangling reference, corruption detected+quarantined, FRESH db (drop schema) → `alembic upgrade head` green (59 tables incl. alembic_version, vector ext, head c83ce720201b). Offline `make check` green with zero DB access (ruff, mypy 13 files, 26 unit tests, tsc, eslint, vitest 9). See TASKS.md step 02 record and HANDOFF.md. |
 | 03 | Authentication and authorization | VALIDATED | 2026-10-26. `src/ai_observatory/auth/`: SHA-256-only token store (`service.py` mint/verify/revoke, raw token returned exactly once and never persisted or logged), deny-by-default explicit scopes (`evidence:read/import`, `claims:read/mutate`, `proposals:approve`, `admin`), per-workspace token validity (a token is valid only for its own workspace → 403 elsewhere), append-only audit of every allow AND deny (actor, scope, action, workspace, outcome, timestamp; CHECK constraint on outcome), admin-scoped + isolated token operations (`admin.py` mint/rotate/revoke, `_ensure_admin`), no-downtime rotation (old token stays valid until revoked; rotation `family_id` lineage) + immediate revocation against the stored hash. Migration f00d1e2a3b4c adds token-rotation family + audit decision fields. Verified LIVE on throwaway Postgres `ao_step03` at 172.17.0.1:8402 (11 live tests): coding-agent gets 403 on `proposals:approve`; collector gets 403 on `claims:mutate`; token without `evidence:read` discloses nothing through search/snippet/export/MCP (6/6 audited denies) while an `evidence:read` token passes; stored hash == SHA-256(raw), raw absent from every column; foreign-workspace 403; audit carries full allow+deny tuples; rotation no-downtime then immediate revoke; family revoke; non-admin mint 403 + audited deny; administrator mint/rotate/revoke. Offline `make check` green (67 unit tests, ruff, mypy, eslint, tsc, vitest 9) with zero DB access; `@pytest.mark.db` excluded offline. Fresh-DB migration (drop `ao_step03m` → recreate → `alembic upgrade head`) green, head f00d1e2a3b4c, `principal_tokens`/`audit_events` + `family_id` present. |
-| 04 | Durable jobs | NOT_STARTED | Queue schema, leasing/fencing/heartbeat, retries, dead-letter, effect dedup, worker-kill tests. |
+| 04 | Durable jobs | VALIDATED | 2026-10-27. `src/ai_observatory/jobs/`: transactional claim (FOR UPDATE SKIP LOCKED hot-path indexes), monotonically increasing fencing token, lease heartbeat (fencing-checked), retries with exponential backoff (`available_at` re-queue), dead-letter after `max_attempts`, append-only `job_attempts` records, and the global `published_effects` dedup gate — `INSERT ... ON CONFLICT (effect_key) DO NOTHING` inside the commit transaction (psycopg3 `rowcount=-1` quirk handled via in-transaction UUID verification; exactly one of N racing workers publishes). Migration `9a3f5c1d8e02`: `jobs.state` → `jobs.status` vocabulary rename mapped in-transaction, `jobs.finished_at`, queue hot-path indexes, `published_effects` table. `ao jobs list/show/dead/retry` CLI + `jobs.inspect` module. Verified LIVE on throwaway Postgres `ao_step04` at 172.17.0.1:8402 (`tests/integration/test_jobs_live.py`, 5/5): two workers claim one effect key → exactly ONE row in `published_effects` (race gate); stale/expired fencing token cannot commit or heartbeat (`FencingError`); replay of a `done` job under the same idempotency key is a no-op (no second effect); `max_attempts` failures land in `dead` with backoff-scheduled attempts recorded, dead-letter listing works; killed (lease-expired) worker's in-flight effect is published exactly once after the other worker re-claims and commits (spec §9.5). Full db suite 21/21. Offline `make check` green (ruff, mypy 21 files, 67 unit tests, eslint, tsc, vitest 9) with zero DB access. See Step 04 row and HANDOFF.md. |
 | 05 | Safe fetch and local import | NOT_STARTED | Safe-fetch policy, limits, redirect/DNS protections, allowed roots, raw evidence storage, malicious URL tests. |
 | 06 | First vertical slice | NOT_STARTED | import → store → parse → search → inspect evidence end-to-end. |
 | 07 | Scheduled collection | NOT_STARTED | RSS/Atom, GitHub releases, watched repo files, arXiv, watched web pages, Hugging Face; durable scheduler; coverage/backfill accounting. |
@@ -34,7 +34,27 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- 20 steps (04–23) remain NOT_STARTED.
+- 19 steps (05–23) remain NOT_STARTED.
+- Step 04 VALIDATED (2026-10-27): durable jobs layer implemented in
+  `src/ai_observatory/jobs/` (queue with transactional leasing via
+  FOR UPDATE SKIP LOCKED + hot-path indexes, monotonically increasing fencing
+  tokens, fencing-checked heartbeat, retries with exponential backoff,
+  dead-letter after max_attempts, per-attempt records, and the global
+  `published_effects` dedup gate — `INSERT ... ON CONFLICT (effect_key)
+  DO NOTHING` in the commit transaction) plus migration `9a3f5c1d8e02`
+  (`jobs.state` → `jobs.status` rename mapped in-transaction, `finished_at`,
+  indexes, dedup table) and `ao jobs list/show/dead/retry`. All five
+  acceptance gates proven by live tests on throwaway Postgres `ao_step04`
+  (172.17.0.1:8402): race gate (2 workers, 1 effect key → exactly 1
+  published row), stale fencing token cannot commit or heartbeat, replay
+  under the same idempotency key is idempotent, max attempts → `dead` with
+  working dead-letter listing, and a killed leased worker is re-claimed by a
+  second worker whose effect publishes exactly once (spec §9.5). Full db
+  suite 21/21; offline `make check` green (67 unit tests) with zero DB
+  access. One real implementation bug found and fixed by the live tests:
+  psycopg3 reports `rowcount = -1` for `INSERT ... ON CONFLICT DO NOTHING`,
+  so the commit-time dedup verdict is now an in-transaction verification of
+  the pre-chosen row id. See Step 04 row and HANDOFF.md.
 - Step 03 VALIDATED (2026-10-26): authentication + authorization layer
   implemented in `src/ai_observatory/auth/` (service, admin, evidence gate) with
   SHA-256-only token storage, deny-by-default scopes, per-workspace validity,

@@ -1126,9 +1126,7 @@ class PublishedEffectModel(Base):
     )
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
 
-    __table_args__ = (
-        UniqueConstraint("effect_key", name="uq_published_effects_key"),
-    )
+    __table_args__ = (UniqueConstraint("effect_key", name="uq_published_effects_key"),)
 
 
 class ScheduleModel(Base):
