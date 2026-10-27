@@ -248,3 +248,21 @@ gate catches 100% of hallucinated names — mypy arg-type / ImportError),
 commit green, then the NEXT conversation reads the working code as its API
 reference instead of guessing. Increment-3 prompt explicitly names the real
 API surface and says "if plan conflicts with real code, real code wins."
+
+---
+
+## AO-F17: zero-deliverable FINISHED conversation (early stop with no work)
+
+Step 06d finished clean (exec=finished, 36 min, 5.9M prompt, 64,803 events)
+but the sandbox was completely clean: no commit, no untracked files, zero
+deliverables. Not poisoning (no context blowup, no error) — the agent simply
+stopped at a natural pause (AO-F12) WITHOUT having produced any artifacts to
+salvage. Distinguishes from AO-F12's salvageable early-stops: here there was
+nothing on disk to rescue.
+
+Countermeasure: when a conversation FINISHES (not errors) with a clean tree
+and the remaining increment is small + fully deterministic against already-
+verified APIs, do not relaunch — the supervisor completes it directly on the
+host. Step 06 increment 4 (live E2E + frontend view) was completed this way:
+one content-addressing collision and one fixture bug fixed, gate green,
+committed 432d899. Total Step 06 cost: 4 conversations + supervisor direct.
