@@ -77,6 +77,23 @@ class HealthSection(_Section):
     database_connect_timeout_seconds: float = Field(default=3.0, gt=0)
 
 
+class FetchSection(_Section):
+    """Safe-fetch and local-import configuration (Step 05; spec 12.1/12.5).
+
+    ``import_roots`` is the explicit allow-list of local directories that
+    local import may read from (task 4). Nothing outside an entry here is
+    ever importable; the list is deliberately empty by default.
+    """
+
+    allowed_schemes: list[str] = Field(default_factory=lambda: ["http", "https"])
+    approved_ports: list[int] = Field(default_factory=lambda: [80, 443])
+    max_response_bytes: int = Field(default=10_000_000, ge=1)
+    max_header_bytes: int = Field(default=64_000, ge=1)
+    max_redirects: int = Field(default=5, ge=0)
+    max_seconds: float = Field(default=30.0, gt=0)
+    import_roots: list[Path] = Field(default_factory=list)
+
+
 class Settings(BaseSettings):
     """Top-level settings; env-overridable, validated at startup."""
 
@@ -91,6 +108,7 @@ class Settings(BaseSettings):
     storage: StorageSection = StorageSection()
     models: ModelsSection = ModelsSection()
     health: HealthSection = HealthSection()
+    fetch: FetchSection = FetchSection()
 
     # Spec §6.1 alias: `database_url_env: AIO_DATABASE_URL`. Top-level so the
     # flat env name resolves alongside the nested AIO_STORAGE__DATABASE_URL
