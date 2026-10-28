@@ -187,3 +187,25 @@ a40fa0e ops: FINDINGS AO-F19 (mid-build salvage rule) + AO-F20 (runtime DB creds
 2d59452 step08 increment 3 prompt: optional document-parser plugin (lazy
 [20:58:13] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [20:58:13] progress.json written — agent is running
+[21:53:02] POST /app-conversations -> 200 {"id": "d2880e9da69f4e74a2b5016f3459590b", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[21:53:13] conversation_id=c4685cb68e8a4c32b2b409ac36e3cbc8 sandbox_id=oh-agent-server-1aFNLBgG4quSYgjgPAmRIG
+[21:53:14] sandbox container=oh-agent-server-1aFNLBgG4quSYgjgPAmRIG
+[21:53:14] workspace probe: /workspace
+[21:53:14] chown .config rc=0
+[21:53:18] docker cp rc=0 :: 
+[21:53:19] chown /workspace rc=0
+[21:53:19] repo in sandbox: 6d1cd19 step09 increment 1 prompt: block+document language assessment (stdlib script/stopword detector, code exclusion, manual override, und retain)
+307ce6f step08 increment 3 + closure: optional document-parser plugin (lazy AIO_PARSER_PLUGINS, PluginError, protocol validation, test-only BYPDF examp
+[21:53:21] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[21:53:21] progress.json written — agent is running
+[00:25:08] POST /app-conversations -> 200 {"id": "8ed074e96bcc41d7b5e94cf5b1ed36d2", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[00:25:19] conversation_id=71b9d8b765644ad8a8b9613b3884a13c sandbox_id=oh-agent-server-7XG6cNISjUZ9a4DhG3nTHO
+[00:25:19] sandbox container=oh-agent-server-7XG6cNISjUZ9a4DhG3nTHO
+[00:25:19] workspace probe: /workspace
+[00:25:19] chown .config rc=0
+[00:25:24] docker cp rc=0 :: 
+[00:25:24] chown /workspace rc=0
+[00:25:24] repo in sandbox: 313a53a step09 increment 1 (host-verified, salvaged): block+document language assessment — stdlib script/stopword detector (detect.py), assess service (assess.py: idempotent per-block rows, document aggregation, manual override outranks, und retained), 22 offline tests; make check green
+df55b48 step
+[00:25:26] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[00:25:26] progress.json written — agent is running

@@ -28,6 +28,7 @@ from ai_observatory.db.models import (
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
+    GlossaryEntryModel,
     JobAttemptModel,
     JobModel,
     ParseRunModel,
@@ -150,6 +151,10 @@ def cleanup(db_session: Session):
             DocumentModel,
             SourceModel,
             PrincipalModel,
+            # Glossary (Step 09 inc 2): workspace-keyed, RESTRICT — delete
+            # before the workspace. The self-FK superseded_by never blocks a
+            # row delete (the chain is dropped row-by-row).
+            GlossaryEntryModel,
         ):
             db_session.query(model).filter(model.workspace_id == ws.id).delete(
                 synchronize_session=False

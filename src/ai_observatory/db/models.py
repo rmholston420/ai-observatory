@@ -371,6 +371,60 @@ class LanguageAssessmentModel(Base):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
 
 
+class GlossaryEntryModel(Base):
+    """A versioned terminology glossary entry (spec §13.6).
+
+    Identity is (workspace_id, source_term, source_language,
+    glossary_revision): upserting the same revision is idempotent, a new
+    revision is a NEW append-only row. ``superseded_by`` points at the newer
+    row that replaced this one (latest active row has NULL); history is
+    never rewritten. ``entity_id`` is unlinked (no FK): entities arrive in
+    Step 10. ``evidence`` records source provenance (doc/version/block refs).
+    """
+
+    __tablename__ = "glossary_entries"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_term: Mapped[str] = mapped_column(Text, nullable=False)
+    source_language: Mapped[str] = mapped_column(String(32), nullable=False)
+    preferred_english: Mapped[str] = mapped_column(Text, nullable=False)
+    alternate_english: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    domain: Mapped[str | None] = mapped_column(String(128))
+    # No FK: entities arrive in Step 10 (spec ordering).
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    do_not_translate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    glossary_revision: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Version chain: the newer row that superseded this one (NULL = latest).
+    superseded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("glossary_entries.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "source_term",
+            "source_language",
+            "glossary_revision",
+            name="uq_glossary_entries_term_language_revision",
+        ),
+        Index(
+            "ix_glossary_entries_workspace_term",
+            "workspace_id",
+            "source_term",
+            "source_language",
+        ),
+    )
+
+
 class TranslationRunModel(Base):
     __tablename__ = "translation_runs"
 
