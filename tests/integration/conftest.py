@@ -21,10 +21,12 @@ from ai_observatory.db import Records, make_session_factory
 from ai_observatory.db.engine import create_engine_from_settings
 from ai_observatory.db.models import (
     AuditEventModel,
+    BenchmarkObservationModel,
     ClaimAssertionModel,
     ClaimEvidenceModel,
     ClaimModel,
     ContentBlockModel,
+    ContradictionProposalModel,
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
@@ -109,6 +111,14 @@ def cleanup(db_session: Session):
             SourcePolicyModel.source_id.in_(source_ids)
         ).delete(synchronize_session=False)
         # Claim spine: evidence -> assertions -> claims (all workspace-keyed).
+        # Step 11 inc 2: benchmark observations + contradiction proposals key
+        # off the workspace / assertions; delete them before the assertions go.
+        db_session.query(BenchmarkObservationModel).filter(
+            BenchmarkObservationModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(ContradictionProposalModel).filter(
+            ContradictionProposalModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
         db_session.query(ClaimEvidenceModel).filter(
             ClaimEvidenceModel.assertion_id.in_(assertion_ids)
         ).delete(synchronize_session=False)

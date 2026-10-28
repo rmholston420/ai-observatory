@@ -21,6 +21,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -726,6 +727,15 @@ class ClaimStatusEventModel(Base):
 
 
 class BenchmarkObservationModel(Base):
+    """A benchmark observation with EXPLICIT conditions (spec §15.2).
+
+    Step 02 stored coarse JSONB (hardware/software/raw_outputs). §15.2
+    requires each condition to be explicit or an explicit unknown: a field
+    set to NULL means "stated unknown" (the source did not record it) — it
+    must NOT be inferred from other documents. The JSONB columns remain the
+    free-form detail carrier; the typed columns are the comparison keys.
+    """
+
     __tablename__ = "benchmark_observations"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -739,11 +749,104 @@ class BenchmarkObservationModel(Base):
     software: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     method: Mapped[str | None] = mapped_column(Text)
     raw_outputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # §15.2 explicit fields. NULL = "stated unknown" (never inferred).
+    model: Mapped[str | None] = mapped_column(String(255))
+    model_revision: Mapped[str | None] = mapped_column(String(255))
+    quantization: Mapped[str | None] = mapped_column(String(64))
+    engine: Mapped[str | None] = mapped_column(String(255))
+    engine_revision: Mapped[str | None] = mapped_column(String(255))
+    hardware_spec: Mapped[str | None] = mapped_column(String(255))
+    driver: Mapped[str | None] = mapped_column(String(255))
+    runtime: Mapped[str | None] = mapped_column(String(255))
+    context_length: Mapped[int | None] = mapped_column(Integer)
+    batch_size: Mapped[int | None] = mapped_column(Integer)
+    concurrency: Mapped[int | None] = mapped_column(Integer)
+    workload_spec: Mapped[str | None] = mapped_column(String(255))
+    unit: Mapped[str | None] = mapped_column(String(64))
+    measurement_method: Mapped[str | None] = mapped_column(Text)
+    baseline: Mapped[str | None] = mapped_column(Text)
+    configuration_artifact_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artifacts.id")
+    )
+    raw_output_artifact_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artifacts.id")
+    )
+    value: Mapped[float | None] = mapped_column(Float)
+    assertion_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("claim_assertions.id", ondelete="CASCADE")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "metric",
+            "model",
+            "model_revision",
+            "quantization",
+            "engine",
+            "engine_revision",
+            "hardware_spec",
+            "driver",
+            "runtime",
+            "context_length",
+            "batch_size",
+            "concurrency",
+            "workload_spec",
+            "unit",
+            "measurement_method",
+            "baseline",
+            "configuration_artifact_id",
+            "raw_output_artifact_id",
+            "value",
+            name="uq_benchmark_observations_fields",
+        ),
+    )
+
+
+class ContradictionProposalModel(Base):
+    """A deterministic proposal that two assertions disagree (spec §15.6).
+
+    Proposals are non-destructive: both assertions (and their claims) are
+    always preserved. ``resolution_status`` moves off ``pending`` only via
+    ``decide_contradiction`` with an explicit rationale.
+    """
+
+    __tablename__ = "contradiction_proposals"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="RESTRICT"), nullable=False
+    )
+    # Canonical ordering: assertion_a_id < assertion_b_id (UUID text).
+    assertion_a_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("claim_assertions.id", ondelete="CASCADE"), nullable=False
+    )
+    assertion_b_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("claim_assertions.id", ondelete="CASCADE"), nullable=False
+    )
+    subject: Mapped[str] = mapped_column(Text, nullable=False)
+    predicate: Mapped[str] = mapped_column(Text, nullable=False)
+    # real | condition_dependent | unmatched (see contradiction.py).
+    classification: Mapped[str] = mapped_column(String(32), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    resolution_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending"
+    )  # pending | confirmed_real | condition_dependent | rejected
+    resolution_rationale: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint("assertion_a_id", "assertion_b_id", name="uq_contradiction_pair"),
+    )
 
 
 # --- §7.4 Entities and relationships -----------------------------------------
