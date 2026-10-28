@@ -263,6 +263,46 @@ class DocumentLocationModel(Base):
     )
 
 
+class ExternalIdentityModel(Base):
+    """A stable external identifier observed for a document (spec §14.1, Identity level).
+
+    ``normalized_id`` is the deterministic normalization of the raw identifier
+    (``ai_observatory.dedup.identity.normalize_external_id``). The row is
+    upserted per (workspace, external_system, normalized_id); re-observing the
+    same identity bumps ``last_seen_at`` and never rewrites ``first_seen_at``.
+    """
+
+    __tablename__ = "external_identities"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="RESTRICT"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    external_system: Mapped[str] = mapped_column(String(64), nullable=False)  # doi|arxiv|github|url
+    external_id: Mapped[str] = mapped_column(String(512), nullable=False)
+    normalized_id: Mapped[str] = mapped_column(String(512), nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "external_system",
+            "normalized_id",
+            name="uq_external_identities_system_normalized",
+        ),
+        Index("ix_external_identities_document", "document_id"),
+    )
+
+
 class DocumentVersionModel(Base):
     """An immutable revision of a document (spec §7.1).
 
@@ -811,9 +851,33 @@ class OriginLinkModel(Base):
     )
     relation: Mapped[str] = mapped_column(
         String(32), nullable=False
-    )  # same_origin|derives_from|unknown
+    )  # same_origin|derives_from|unknown, or a widened spec §14.3 value (RELATIONS)
     certainty: Mapped[float] = mapped_column(Numeric(5, 4), nullable=False, default=0.0)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+
+class OriginEvidenceModel(Base):
+    """Evidence supporting an origin link's relation (spec §14.3).
+
+    One link may have several independent evidence rows (a URL match AND a DOI
+    match, for example). ``detail`` carries the concrete match data
+    (urls, ids, digests) as JSONB so the relation is auditable, never a bare
+    assertion.
+    """
+
+    __tablename__ = "origin_evidence"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    origin_link_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("origin_links.id", ondelete="CASCADE"), nullable=False
+    )
+    # url_match|external_id_match|canonical_url_match|content_hash_match|
+    # fingerprint_match|translator_declaration
+    evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
 
 
 class ChangeSetModel(Base):

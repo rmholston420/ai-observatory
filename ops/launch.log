@@ -220,3 +220,26 @@ df55b48 step
 a72fe37 step09 increment 2 (host-verified): versioned glossary (glossary.py upsert/supersede/active_snapshot, models + Alembic migration e5b7a2c91d44) + protected 
 [01:29:40] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [01:29:40] progress.json written — agent is running
+[03:06:33] POST /app-conversations -> 200 {"id": "aee8a914fc5242a98b9d03bef023e4e3", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[03:06:44] conversation_id=05e2c3b9b9444316954e5a5c50f4207d sandbox_id=oh-agent-server-2GK8xEB74F9Ofb5zGsGtmb
+[03:06:44] sandbox container=oh-agent-server-2GK8xEB74F9Ofb5zGsGtmb
+[03:06:44] workspace probe: /workspace
+[03:06:44] chown .config rc=0
+[03:06:49] docker cp rc=0 :: 
+[03:06:49] chown /workspace rc=0
+[03:06:49] repo in sandbox: bfc838b step09 increment 4 prompt: translation validation + review queue (deterministic checks, review states, findings, decisions)
+4ebb6f1 step09 increment 3 (host-verified, salvaged): translation runs + alignment — Translator protocol, LocalLLMTranslator (httpx, protect/translate/restore/validate,
+[03:06:51] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[03:06:51] progress.json written — agent is running
+[04:25:13] POST /app-conversations -> 200 {"id": "f09673a22b794ba6ab79f88b1a54aa8d", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[04:25:24] conversation_id=58eee018d96841929795fc18059dae3b sandbox_id=oh-agent-server-2gorzXcnLicWBq37eKUuZb
+[04:25:24] sandbox container=oh-agent-server-2gorzXcnLicWBq37eKUuZb
+[04:25:24] workspace probe: /workspace
+[04:25:24] chown .config rc=0
+[04:25:30] docker cp rc=0 :: 
+[04:25:30] chown /workspace rc=0
+[04:25:30] repo in sandbox: 486dfd0 step10 increment 1 prompt: external identities + exact content dedup (spec 14.1)
+9c9e386 STATUS.md: catch board up to reality — steps 05-09 ACCEPTED (git log is the source of truth)
+0bf61e6 step09 increment 4 (host-verified, salvaged): translation validation + review queue — validate.py (8 d
+[04:25:32] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[04:25:32] progress.json written — agent is running
