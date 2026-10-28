@@ -28,10 +28,12 @@ from ai_observatory.db.models import (
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
+    EventClusterMemberModel,
     ExternalIdentityModel,
     GlossaryEntryModel,
     JobAttemptModel,
     JobModel,
+    NearDuplicateCandidateModel,
     OriginEvidenceModel,
     OriginGroupModel,
     OriginLinkModel,
@@ -171,16 +173,26 @@ def cleanup(db_session: Session):
         db_session.query(ParseRunModel).filter(ParseRunModel.id.in_(parse_run_ids)).delete(
             synchronize_session=False
         )
-        # Dedup spine (Step 10 inc 1): origin_evidence CASCADEs off origin
+        # Dedup spine (Step 10 inc 1/2): origin_evidence CASCADEs off origin
         # links, origin_links off origin groups (workspace RESTRICT); delete
         # evidence -> links -> groups before the workspace. external_identities
         # carry a workspace RESTRICT FK (plus a document CASCADE), so delete
-        # them before the workspace too.
+        # them before the workspace too. near_duplicate_candidates are
+        # workspace-keyed RESTRICT (version FKs CASCADE) and
+        # event_cluster_members key off origin groups — remove both here.
         link_ids = select(OriginLinkModel.id).where(
             OriginLinkModel.origin_group_id.in_(
                 select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws.id)
             )
         )
+        db_session.query(NearDuplicateCandidateModel).filter(
+            NearDuplicateCandidateModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(EventClusterMemberModel).filter(
+            EventClusterMemberModel.cluster_id.in_(
+                select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws.id)
+            )
+        ).delete(synchronize_session=False)
         db_session.query(OriginEvidenceModel).filter(
             OriginEvidenceModel.origin_link_id.in_(link_ids)
         ).delete(synchronize_session=False)

@@ -268,8 +268,11 @@ class ExternalIdentityModel(Base):
 
     ``normalized_id`` is the deterministic normalization of the raw identifier
     (``ai_observatory.dedup.identity.normalize_external_id``). The row is
-    upserted per (workspace, external_system, normalized_id); re-observing the
-    same identity bumps ``last_seen_at`` and never rewrites ``first_seen_at``.
+    upserted per (workspace, external_system, normalized_id, document);
+    re-observing the same identity for the same document bumps
+    ``last_seen_at`` and never rewrites ``first_seen_at``. Distinct documents
+    observed under the same identity each keep their own row — clustering
+    (spec §14.1) groups by (external_system, normalized_id) across them.
     """
 
     __tablename__ = "external_identities"
@@ -297,9 +300,80 @@ class ExternalIdentityModel(Base):
             "workspace_id",
             "external_system",
             "normalized_id",
+            "document_id",
             name="uq_external_identities_system_normalized",
         ),
         Index("ix_external_identities_document", "document_id"),
+    )
+
+
+class NearDuplicateCandidateModel(Base):
+    """A proposed near-duplicate pair of document versions (spec §14.1, level 3).
+
+    Candidates are PROPOSALS only (spec §14.2): recording a candidate never
+    alters or deletes the originals. Exactly one row per unordered pair —
+    inserters enforce ``version_a_id < version_b_id`` (by UUID text).
+    ``state``: candidate → confirmed | rejected (review decision).
+    """
+
+    __tablename__ = "near_duplicate_candidates"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="RESTRICT"), nullable=False
+    )
+    version_a_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("document_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    version_b_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("document_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    fingerprint_a: Mapped[str] = mapped_column(String(16), nullable=False)  # hex 64-bit simhash
+    fingerprint_b: Mapped[str] = mapped_column(String(16), nullable=False)
+    hamming_distance: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False, default="candidate")
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "version_a_id",
+            "version_b_id",
+            name="uq_near_duplicate_candidates_pair",
+        ),
+    )
+
+
+class EventClusterMemberModel(Base):
+    """Membership of a document in an event cluster (spec §14.1, level 4).
+
+    Clusters live in ``origin_groups`` (one group per event cluster, label
+    ``event-cluster:<smallest member stable_key>``); this table carries the
+    members and the per-member basis. Unique (cluster, document) — a
+    document is never split into two clusters.
+    """
+
+    __tablename__ = "event_cluster_members"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    cluster_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("origin_groups.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (
+        UniqueConstraint("cluster_id", "document_id", name="uq_event_cluster_members_pair"),
     )
 
 

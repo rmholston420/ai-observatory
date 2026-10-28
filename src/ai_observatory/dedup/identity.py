@@ -2,8 +2,10 @@
 
 Identity level: external identifiers (DOI, arXiv, GitHub, URL) are normalized
 deterministically (stdlib only) and upserted per (workspace, system,
-normalized id) — re-observing never creates a second row and never rewrites
-``first_seen_at``.
+normalized id, document) — re-observing the same document under the same
+identity never creates a second row and never rewrites ``first_seen_at``;
+DISTINCT documents observed under one identity each keep their own row (the
+event-cluster level groups them, see ``ai_observatory.dedup.clustering``).
 
 Exact content level: duplicates are *reported as pairs of existing version
 rows*; nothing is merged, altered, or deleted (spec §14.2 — never make
@@ -101,19 +103,24 @@ def register_identity(
     system: str,
     raw_id: str,
 ) -> ExternalIdentityModel:
-    """Upsert a (workspace, system, normalized id) identity row.
+    """Upsert a (workspace, system, normalized id, document) identity row.
 
     Idempotent: an existing row only gets its ``last_seen_at`` bumped;
     ``first_seen_at`` and the first-seen raw ``external_id`` are preserved.
-    Flushes, does not commit.
+    Distinct documents observed under the same identity each keep their own
+    row (clustering groups them by (system, normalized_id) — see
+    ``ai_observatory.dedup.clustering``). Flushes, does not commit.
     """
     normalized = normalize_external_id(system, raw_id)
     existing = session.scalar(
-        select(ExternalIdentityModel).where(
+        select(ExternalIdentityModel)
+        .where(
             ExternalIdentityModel.workspace_id == workspace.id,
             ExternalIdentityModel.external_system == system,
             ExternalIdentityModel.normalized_id == normalized,
+            ExternalIdentityModel.document_id == document.id,
         )
+        .limit(1)
     )
     if existing is not None:
         existing.last_seen_at = utcnow()

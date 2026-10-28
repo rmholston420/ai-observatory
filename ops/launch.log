@@ -243,3 +243,14 @@ a72fe37 step09 increment 2 (host-verified): versioned glossary (glossary.py upse
 0bf61e6 step09 increment 4 (host-verified, salvaged): translation validation + review queue — validate.py (8 d
 [04:25:32] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [04:25:32] progress.json written — agent is running
+[05:10:19] POST /app-conversations -> 200 {"id": "20d79fcdd6e7463f9434cddd92591e52", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[05:10:31] conversation_id=839bc29bf823496f84455c6f23cb8e39 sandbox_id=oh-agent-server-3sEu64ErPEEUw82DBsGzoj
+[05:10:31] sandbox container=oh-agent-server-3sEu64ErPEEUw82DBsGzoj
+[05:10:31] workspace probe: /workspace
+[05:10:31] chown .config rc=0
+[05:10:36] docker cp rc=0 :: 
+[05:10:37] chown /workspace rc=0
+[05:10:37] repo in sandbox: 02d1370 step10 increment 2 prompt: near-duplicate candidates (simhash) + event clusters (spec 14.1)
+4f31b9d step10 increment 1 (host-verified, salvaged): external identities (normalized per-system, upsert idempotent, first_seen stable) + exact content dedup by raw_digest/normalized_digest + origin_e
+[05:10:39] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[05:10:39] progress.json written — agent is running

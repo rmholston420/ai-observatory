@@ -95,17 +95,38 @@ def test_same_doi_collapses_to_one_row_and_matches(records, db_session, cleanup)
         == 1
     )
 
-    # A second document observed under the SAME doi also upserts (identity is
-    # workspace-scoped, unique per normalized id) — still one row.
-    register_identity(db_session, records, workspace=ws, document=doc_b, system="doi", raw_id=DOI)
+    # A second document observed under the SAME doi gets its OWN row:
+    # identities are unique per (workspace, system, normalized_id, document)
+    # — several documents may share one external identity (spec §14.1).
+    second = register_identity(
+        db_session, records, workspace=ws, document=doc_b, system="doi", raw_id=DOI
+    )
     db_session.commit()
+    assert second.id != first.id
+    assert second.first_seen_at >= first.first_seen_at
     assert (
         db_session.scalar(
             select(func.count(ExternalIdentityModel.id)).where(
                 ExternalIdentityModel.workspace_id == ws.id
             )
         )
-        == 1
+        == 2
+    )
+
+    # The identity row for doc B upserts idempotently under other spellings.
+    time.sleep(0.01)
+    again_b = register_identity(
+        db_session, records, workspace=ws, document=doc_b, system="doi", raw_id=f"DOI:{DOI.upper()}"
+    )
+    db_session.commit()
+    assert again_b.id == second.id
+    assert (
+        db_session.scalar(
+            select(func.count(ExternalIdentityModel.id)).where(
+                ExternalIdentityModel.workspace_id == ws.id
+            )
+        )
+        == 2
     )
 
     # Raw spellings all resolve to the same document (the one first seen).
