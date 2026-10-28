@@ -27,6 +27,7 @@ from ai_observatory.db.models import (
     ClaimEvidenceModel,
     ClaimModel,
     ContentBlockModel,
+    ContextPacketModel,
     ContradictionProposalModel,
     DocumentLocationModel,
     DocumentModel,
@@ -139,6 +140,9 @@ def cleanup(db_session: Session):
         )
         db_session.query(InvalidationEventModel).filter(
             InvalidationEventModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(ContextPacketModel).filter(
+            ContextPacketModel.workspace_id == ws.id
         ).delete(synchronize_session=False)
         db_session.query(ClaimEvidenceModel).filter(
             ClaimEvidenceModel.assertion_id.in_(assertion_ids)
