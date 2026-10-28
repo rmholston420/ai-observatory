@@ -175,3 +175,15 @@ a40fa0e ops: FINDINGS AO-F19 (mid-build salvage rule) + AO-F20 (runtime DB creds
 74fd165 ops: launch_milestone full-tree chown afte
 [15:36:51] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [15:36:51] progress.json written — agent is running
+[20:57:56] POST /app-conversations -> 200 {"id": "35fd31ffb1f646cc960e354593bfd802", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[20:58:06] conversation_id=ff2de09d651f452aafb4ccfa1b7ba4e2 sandbox_id=oh-agent-server-4VhPmbKj3u05CjlN1HppF7
+[20:58:06] sandbox container=oh-agent-server-4VhPmbKj3u05CjlN1HppF7
+[20:58:06] workspace probe: /workspace
+[20:58:06] chown .config rc=0
+[20:58:11] docker cp rc=0 :: 
+[20:58:11] chown /workspace rc=0
+[20:58:11] repo in sandbox: 91711b9 step08 increment 2 (host-verified): media-type profile selection, parser-upgrade parse runs, quarantine + resource limits, 19 offline tests
+4159a02 ops: step08 closure checklist (spec acceptance -> verification actions)
+2d59452 step08 increment 3 prompt: optional document-parser plugin (lazy
+[20:58:13] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[20:58:13] progress.json written — agent is running

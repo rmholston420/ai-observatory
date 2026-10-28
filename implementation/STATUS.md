@@ -15,7 +15,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 | 05 | Safe fetch and local import | NOT_STARTED | Safe-fetch policy, limits, redirect/DNS protections, allowed roots, raw evidence storage, malicious URL tests. |
 | 06 | First vertical slice | NOT_STARTED | import → store → parse → search → inspect evidence end-to-end. |
 | 07 | Scheduled collection | NOT_STARTED | RSS/Atom, GitHub releases, watched repo files, arXiv, watched web pages, Hugging Face; durable scheduler; coverage/backfill accounting. |
-| 08 | Parsing profiles | NOT_STARTED | Markdown/plain text, HTML main-text extraction, tables/code, locators, optional document-parser plugin, quarantine/limits. |
+| 08 | Parsing profiles | IN_PROGRESS | Increments 1–3 committed 2026-10-27: markdown/plain-text profile (baseline), HtmlProfile (stdlib html.parser, byte-locator blocks, tables+code preserved), media-type profile selection, parser-upgrade parse runs, quarantine + resource limits, and the optional document-parser plugin (lazy `AIO_PARSER_PLUGINS`, `parsing/plugins.py`, never a mandatory dependency). 19 + 13 new offline tests; `make check` green. |
 | 09 | Multilingual pipeline | NOT_STARTED | Language assessment, glossary, protected tokens, translator interface, deterministic checks, alignment, review queue, fixtures. Embedding endpoint unavailable (B-01) does not block text pipeline; does block later vector work. |
 | 10 | Identity, deduplication, and origin lineage | NOT_STARTED | Stable external identities, exact hashes, near-duplicate candidates, event clusters, origin relations, independent-support accounting. |
 | 11 | Claim ledger | NOT_STARTED | Claim schemas, extraction adapter, source-span validation, qualifiers, benchmark observations, assessment dimensions, review proposals. LLM adapter depends on B-03/B-04 resolution. |
@@ -34,7 +34,26 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- 19 steps (05–23) remain NOT_STARTED.
+- Step 08 IN_PROGRESS (2026-10-27): parsing layer. Three increments committed:
+  (1) `HtmlProfile` (`parsing/html_profile.py`) — stdlib `html.parser` main-text
+  extraction with byte-stable locators, tables/code preserved, no crash on
+  malformed input; registry wiring in `parsing/__init__.py`. (2) media-type
+  profile selection (`select_profile`), parser-upgrade parse runs (new run per
+  version/config_hash), quarantine + resource limits in `pipeline/evidence.py`
+  (`import_and_parse`), 19 offline tests. (3) optional document-parser plugin:
+  `parsing/plugins.py` (`AIO_PARSER_PLUGINS` env — colon-separated
+  `module:attr` entries, segment-pair parsing, lazy load once per process,
+  `PluginError` on bad entries, protocol-shape validation), registry made
+  mutable (`register_profile`/`clear_plugin_profiles` with `_BUILTIN_PROFILES`
+  as the immutable baseline), `import_and_parse` resolves a non-built-in
+  `parser_profile` via `_resolve_parser_profile` (built-in → lazy plugin load →
+  re-try; KeyError contract unchanged; built-in names and the None path never
+  touch plugin loading), `parsing/plugin/README.md`, test-only example plugin
+  `tests/plugins/dummy_pdf_profile.py` (zero new dependencies — spec: no
+  optional framework becomes mandatory), `tests/test_parsing_plugins.py`
+  (13 tests, offline). `make check` green (223 unit tests, ruff, mypy 47
+  files, tsc, eslint, vitest 16) with zero DB access.
+- 18 steps (09–23) remain NOT_STARTED; Step 08 IN_PROGRESS.
 - Step 04 VALIDATED (2026-10-27): durable jobs layer implemented in
   `src/ai_observatory/jobs/` (queue with transactional leasing via
   FOR UPDATE SKIP LOCKED + hot-path indexes, monotonically increasing fencing

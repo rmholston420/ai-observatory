@@ -114,7 +114,9 @@ def import_and_parse(
     Profile selection: ``parser_profile`` (a registry name) wins when given
     and an unknown name propagates as ``KeyError`` (fail loudly, registry
     contract); otherwise ``select_profile(media_type)`` decides (HTML media
-    types -> HTML profile, everything else -> Markdown profile).
+    types -> HTML profile, everything else -> Markdown profile). A name no
+    built-in provides triggers the lazy parser-plugin load
+    (``AIO_PARSER_PLUGINS``, once per process) before re-trying the registry.
 
     Parser upgrades create NEW parse runs: when the version already exists,
     a completed parse run on it whose config_hash matches the selected
@@ -179,7 +181,7 @@ def import_and_parse(
     # Profile for this call: an explicit registry name wins (KeyError
     # propagates — no silent fallback); otherwise the media type decides.
     if parser_profile is not None:
-        profile = get_profile(parser_profile)
+        profile = _resolve_parser_profile(parser_profile)
     else:
         profile = select_profile(media_type)
 
@@ -297,6 +299,24 @@ def import_and_parse(
         block_count=len(parsed.blocks),
         reused_version=reused_version,
     )
+
+
+def _resolve_parser_profile(name: str) -> ParseProfile:
+    """Resolve an explicit ``parser_profile`` registry name.
+
+    Built-in names resolve directly. A name no built-in provides triggers the
+    LAZY plugin load (``AIO_PARSER_PLUGINS`` scanned once per process, only on
+    this first non-built-in selection) and then resolves from the registry;
+    the KeyError contract is unchanged — a name still unknown after the
+    plugin load fails loudly.
+    """
+    try:
+        return get_profile(name)
+    except KeyError:
+        from ai_observatory.parsing.plugins import load_plugin_profiles
+
+        load_plugin_profiles()
+        return get_profile(name)
 
 
 def _completed_run_for(
