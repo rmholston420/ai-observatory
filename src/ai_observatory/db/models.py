@@ -1489,6 +1489,11 @@ class EmbeddingProfileModel(Base):
     )
     dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
     normalization: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
+    # Spec §17.4 full record (model_id, weights_revision, tokenizer_revision,
+    # pooling, query/document instructions, maximum_tokens, distance_metric,
+    # serving_backend, quantization). Detail carrier; dimensions/
+    # normalization above stay the canonical indexable summary.
+    descriptor: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
