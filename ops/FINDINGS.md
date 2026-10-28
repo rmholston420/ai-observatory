@@ -338,7 +338,7 @@ accepted nudge — no fresh conversation needed. First file landed ~20 min AFTER
 the nudge (agent kept reasoning ~20 min more, then wrote all 4 files in ~30 min
 and FINISHED). Nudge API: POST /api/v1/app-conversations/{cid}/messages with
 payload {"role":"user","content":[{"type":"text","text":...}],"run":true}
-(plain {"content": "..."} → 422). Caveat: nudge POST can exit 1 on the first
+(plain {"content": "..."} → 422; /messages → 405). Correct endpoint: POST /api/v1/app-conversations/{cid}/send-message (same as launch_milestone.py). Caveat: nudge POST can exit 1 on the first
 attempt (urllib hiccup) — verify via event-log timestamps and retry once.
 Also: conversation FINISHED with uncommitted tree again (AO-F19); salvage
 path unchanged. Detector live-verified: en/de/ru/zh/ja correct, code excluded,
