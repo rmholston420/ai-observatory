@@ -32,6 +32,10 @@ from ai_observatory.db.models import (
     DocumentLocationModel,
     DocumentModel,
     DocumentVersionModel,
+    EntityModel,
+    EntityNameModel,
+    EntityRelationshipModel,
+    EntityResolutionProposalModel,
     EventClusterMemberModel,
     ExternalIdentityModel,
     GlossaryEntryModel,
@@ -50,6 +54,9 @@ from ai_observatory.db.models import (
     RevocationModel,
     SourceModel,
     SourcePolicyModel,
+    TaxonomyAssignmentModel,
+    TaxonomyChangeProposalModel,
+    TaxonomyConceptModel,
     TranslatedBlockModel,
     TranslationAlignmentModel,
     TranslationFindingModel,
@@ -144,6 +151,34 @@ def cleanup(db_session: Session):
         db_session.query(ContextPacketModel).filter(
             ContextPacketModel.workspace_id == ws.id
         ).delete(synchronize_session=False)
+        # Step 13: entity + taxonomy spine is workspace-keyed (RESTRICT on
+        # the workspace). Delete workspace-keyed rows explicitly; names and
+        # assignments CASCADE off their parents.
+        entity_ids = select(EntityModel.id).where(EntityModel.workspace_id == ws.id)
+        concept_ids = select(TaxonomyConceptModel.id).where(
+            TaxonomyConceptModel.workspace_id == ws.id
+        )
+        db_session.query(EntityResolutionProposalModel).filter(
+            EntityResolutionProposalModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(EntityRelationshipModel).filter(
+            EntityRelationshipModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(TaxonomyChangeProposalModel).filter(
+            TaxonomyChangeProposalModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(TaxonomyAssignmentModel).filter(
+            TaxonomyAssignmentModel.concept_id.in_(concept_ids)
+        ).delete(synchronize_session=False)
+        db_session.query(TaxonomyConceptModel).filter(
+            TaxonomyConceptModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(EntityNameModel).filter(EntityNameModel.entity_id.in_(entity_ids)).delete(
+            synchronize_session=False
+        )
+        db_session.query(EntityModel).filter(EntityModel.workspace_id == ws.id).delete(
+            synchronize_session=False
+        )
         db_session.query(ClaimEvidenceModel).filter(
             ClaimEvidenceModel.assertion_id.in_(assertion_ids)
         ).delete(synchronize_session=False)
