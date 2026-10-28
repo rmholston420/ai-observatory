@@ -37,6 +37,10 @@ from ai_observatory.db.models import (
     PublishedEffectModel,
     SourceModel,
     SourcePolicyModel,
+    TranslatedBlockModel,
+    TranslationAlignmentModel,
+    TranslationFindingModel,
+    TranslationRunModel,
     WorkspaceModel,
 )  # noqa: F401 (models listed for cleanup visibility)
 
@@ -136,6 +140,23 @@ def cleanup(db_session: Session):
         # versions go away (the ORM delete above does not cascade).
         version_ids = select(DocumentVersionModel.id).where(
             DocumentVersionModel.workspace_id == ws.id
+        )
+        # Translation spine (Step 09 inc 3): translated_blocks RESTRICT off
+        # content_blocks, alignments/findings/translated_blocks CASCADE off
+        # translation_runs. Delete the run-keyed children, then the runs,
+        # BEFORE the content blocks go away (translated_blocks references
+        # them).
+        run_ids = select(TranslationRunModel.id).where(TranslationRunModel.workspace_id == ws.id)
+        for model in (
+            TranslationAlignmentModel,
+            TranslationFindingModel,
+            TranslatedBlockModel,
+        ):
+            db_session.query(model).filter(model.translation_run_id.in_(run_ids)).delete(
+                synchronize_session=False
+            )
+        db_session.query(TranslationRunModel).filter(TranslationRunModel.id.in_(run_ids)).delete(
+            synchronize_session=False
         )
         parse_run_ids = select(ParseRunModel.id).where(
             ParseRunModel.input_version_id.in_(version_ids)

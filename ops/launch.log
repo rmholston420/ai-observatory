@@ -209,3 +209,14 @@ a40fa0e ops: FINDINGS AO-F19 (mid-build salvage rule) + AO-F20 (runtime DB creds
 df55b48 step
 [00:25:26] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [00:25:26] progress.json written — agent is running
+[01:29:22] POST /app-conversations -> 200 {"id": "4fe8da3847b0444db000ab2c26d1e008", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[01:29:33] conversation_id=6230ff2f91fe40be95ef00cad67ed24d sandbox_id=oh-agent-server-2V15RKdQvrrrYmOFa68TZ9
+[01:29:33] sandbox container=oh-agent-server-2V15RKdQvrrrYmOFa68TZ9
+[01:29:33] workspace probe: /workspace
+[01:29:33] chown .config rc=0
+[01:29:38] docker cp rc=0 :: 
+[01:29:38] chown /workspace rc=0
+[01:29:38] repo in sandbox: 2621a8b step09 increment 3 prompt: translation runs + alignment (Translator protocol, LocalLLMTranslator, StubTranslator, run lifecycle)
+a72fe37 step09 increment 2 (host-verified): versioned glossary (glossary.py upsert/supersede/active_snapshot, models + Alembic migration e5b7a2c91d44) + protected 
+[01:29:40] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[01:29:40] progress.json written — agent is running
