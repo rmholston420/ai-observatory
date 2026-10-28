@@ -361,3 +361,7 @@ Also found: inc-1 external_identities unique constraint
 sharing one arxiv id would collide. Inc-2 migration widens it to
 (workspace, system, normalized_id, document_id); clustering groups by
 (system, normalized_id) across documents.
+
+## AO-F24 (2026-10-28): Postgres unique constraints treat NULLs as distinct — breaks "explicit unknown" idempotency
+
+Step 11 inc 2: `uq_benchmark_observations_fields` enforced one row per condition vector, but with 14 nullable condition columns two all-NULL vectors do NOT collide (standard SQL NULL semantics), so the DB never raised and the live test failed with DID NOT RAISE. Fix: `postgresql_nulls_not_distinct=True` (Postgres 15+; DB is 16.14) — an explicit unknown (NULL = "source did not record it") compares EQUAL to another explicit unknown, which is exactly the §15.2 semantic: stated-unknown is a condition, not a wildcard. Also: alembic DDL is transactional — a failed `add_column` mid-migration rolled back cleanly (no partial state to repair). Lesson: whenever a unique constraint has nullable columns whose NULL carries meaning, always use NULLS NOT DISTINCT on PG15+.
