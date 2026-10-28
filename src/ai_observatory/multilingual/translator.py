@@ -78,6 +78,9 @@ class TranslatedBlockOut:
     english_text: str
     protected: bool
     findings: list[str]
+    # The protected (masked) source text, when the translator protected the
+    # block (spec §13.7 validation re-checks placeholder preservation).
+    protected_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -270,6 +273,7 @@ class LocalLLMTranslator(Translator):
                     english_text=translated,
                     protected=bool(protected.mapping),
                     findings=list(findings),
+                    protected_text=protected.masked if protected.mapping else None,
                 )
             except KeyError as exc:
                 last_error = f"unrestorable placeholder {exc}"
@@ -344,6 +348,7 @@ class StubTranslator(Translator):
                     english_text=translated,
                     protected=bool(protected.mapping),
                     findings=list(findings),
+                    protected_text=protected.masked if protected.mapping else None,
                 )
             )
         return TranslationResult(

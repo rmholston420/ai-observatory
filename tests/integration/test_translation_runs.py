@@ -162,12 +162,14 @@ def test_complete_run_writes_one_translated_and_alignment_row_per_block(
     assert len(translated) == 3
     assert len(alignments) == 3
 
-    # Each translated row is restored text, pending review, keyed to its block.
+    # Each translated row is restored text, keyed to its block. A clean
+    # canned translation passes the §13.7 checks, so the block gets the
+    # §13.8 review state (not a finding-bearing "REVIEW_REQUIRED").
     by_block = {t.source_block_id: t for t in translated}
     assert set(by_block) == {b.id for b in blocks}
     for block in blocks:
         t = by_block[block.id]
-        assert t.status == "pending_review"
+        assert t.status == "AUTOMATED_CHECKS_PASSED"
         assert t.english_text.startswith("EN[")
 
     # Each alignment row links the original (block id + locator) to its
