@@ -331,3 +331,15 @@ Fix: `docker exec -u root <sb> chown -R openhands:openhands /workspace`
 immediately after the cp (same as the AO-F10 workspace chown, but the whole
 tree, not just /workspace top). After the chown the tree reads clean.
 The launch script already chowns .config only — add a full-tree chown there.
+
+## AO-F22 (2026-10-28, Step 09 inc1)
+Long overthink phase (≈2h of read/streaming with ZERO files) recovered by ONE
+accepted nudge — no fresh conversation needed. First file landed ~20 min AFTER
+the nudge (agent kept reasoning ~20 min more, then wrote all 4 files in ~30 min
+and FINISHED). Nudge API: POST /api/v1/app-conversations/{cid}/messages with
+payload {"role":"user","content":[{"type":"text","text":...}],"run":true}
+(plain {"content": "..."} → 422). Caveat: nudge POST can exit 1 on the first
+attempt (urllib hiccup) — verify via event-log timestamps and retry once.
+Also: conversation FINISHED with uncommitted tree again (AO-F19); salvage
+path unchanged. Detector live-verified: en/de/ru/zh/ja correct, code excluded,
+empty → und.
