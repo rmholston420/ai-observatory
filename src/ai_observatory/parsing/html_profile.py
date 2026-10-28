@@ -32,7 +32,7 @@ from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import Any
 
-from ai_observatory.parsing.base import Block, ParsedDocument
+from ai_observatory.parsing.base import Block, ParsedDocument, config_hash_of
 
 HTML_PROFILE_NAME = "html"
 HTML_PROFILE_VERSION = "1.0"
@@ -340,6 +340,10 @@ class HtmlProfile:
 
     name = HTML_PROFILE_NAME
     version = HTML_PROFILE_VERSION
+
+    @property
+    def config_hash(self) -> str:
+        return config_hash_of(self.name, self.version)
 
     def parse(self, raw: bytes, *, media_type: str | None = None) -> ParsedDocument:
         text, encoding = _decode(raw)

@@ -57,6 +57,11 @@ class Block:
             raise ValueError(f"block {self.ordinal}: invalid byte span")
 
 
+def config_hash_of(name: str, version: str) -> str:
+    """The parse-run config hash for a profile identity: 16 hex chars."""
+    return hashlib.sha256(f"{name}@{version}".encode()).hexdigest()[:16]
+
+
 @dataclass(frozen=True)
 class ParsedDocument:
     """Output of one profile run: blocks + a config hash for the parse run."""
@@ -67,8 +72,7 @@ class ParsedDocument:
 
     @property
     def config_hash(self) -> str:
-        h = hashlib.sha256(f"{self.profile_name}@{self.profile_version}".encode()).hexdigest()
-        return h[:16]
+        return config_hash_of(self.profile_name, self.profile_version)
 
 
 class ParseProfile(Protocol):
@@ -76,6 +80,13 @@ class ParseProfile(Protocol):
 
     name: str
     version: str
+
+    @property
+    def config_hash(self) -> str:
+        """Hash of ``name@version`` (16 hex chars) — the run identity of this
+        profile WITHOUT parsing (the pipeline compares it to recorded runs to
+        detect parser upgrades)."""
+        ...
 
     def parse(self, raw: bytes, *, media_type: str | None) -> ParsedDocument:
         """Parse ``raw`` into blocks. Raises ``ValueError`` on undecodable input."""

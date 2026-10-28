@@ -163,3 +163,15 @@ a40fa0e ops: FINDINGS AO-F19 (mid-build salvage rule) + AO-F20 (runtime DB creds
 4b8b30e ops: db_url.py — live DB URL sourced
 [15:01:58] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
 [15:01:58] progress.json written — agent is running
+[15:36:32] POST /app-conversations -> 200 {"id": "142a6059ba434827a0f778288f2d1475", "created_by_user_id": null, "status": "WORKING", "detail": null, "app_conversation_id": null, "sandbox_id": null, "agent_server_url": null, "request": {"sandbox_id": null, "conversation_id": null, "initial_message": null, "system_message_suffix": null, "pro
+[15:36:43] conversation_id=9e0ddd650736441f9b0846666b250d7b sandbox_id=oh-agent-server-7IjW01AlfeRPavNOEWGDfd
+[15:36:43] sandbox container=oh-agent-server-7IjW01AlfeRPavNOEWGDfd
+[15:36:43] workspace probe: /workspace
+[15:36:43] chown .config rc=0
+[15:36:48] docker cp rc=0 :: 
+[15:36:49] chown /workspace rc=0
+[15:36:49] repo in sandbox: af1e83c step08 increment 2 prompt: media-type profile selection, parser-upgrade parse runs, quarantine + resource limits
+8adb2c5 step08 increment 1 (host-verified): HtmlProfile — stdlib html.parser byte-locator blocks, registry wiring, offline tests
+74fd165 ops: launch_milestone full-tree chown afte
+[15:36:51] send-message run=true -> 200 {"success": true, "sandbox_status": "RUNNING", "message": null}
+[15:36:51] progress.json written — agent is running

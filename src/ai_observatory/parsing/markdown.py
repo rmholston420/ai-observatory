@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ai_observatory.parsing.base import BLOCK_KINDS, Block, ParsedDocument
+from ai_observatory.parsing.base import BLOCK_KINDS, Block, ParsedDocument, config_hash_of
 
 MARKDOWN_PROFILE_NAME = "markdown"
 MARKDOWN_PROFILE_VERSION = "1"
@@ -38,6 +38,10 @@ class MarkdownProfile:
 
     name = MARKDOWN_PROFILE_NAME
     version = MARKDOWN_PROFILE_VERSION
+
+    @property
+    def config_hash(self) -> str:
+        return config_hash_of(self.name, self.version)
 
     def parse(self, raw: bytes, *, media_type: str | None = None) -> ParsedDocument:
         text = raw.decode("utf-8")
