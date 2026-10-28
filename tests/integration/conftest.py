@@ -34,6 +34,7 @@ from ai_observatory.db.models import (
     EventClusterMemberModel,
     ExternalIdentityModel,
     GlossaryEntryModel,
+    InvalidationEventModel,
     JobAttemptModel,
     JobModel,
     NearDuplicateCandidateModel,
@@ -43,7 +44,9 @@ from ai_observatory.db.models import (
     ParseRunModel,
     PrincipalModel,
     PrincipalTokenModel,
+    PublicationRevisionModel,
     PublishedEffectModel,
+    RevocationModel,
     SourceModel,
     SourcePolicyModel,
     TranslatedBlockModel,
@@ -125,6 +128,18 @@ def cleanup(db_session: Session):
         db_session.query(ChangeSetModel).filter(ChangeSetModel.workspace_id == ws.id).delete(
             synchronize_session=False
         )
+        # Step 12: publication / temporal rows are workspace-keyed
+        # (publication_revisions, revocations, invalidation_events);
+        # context_packets too. Delete before the workspace goes away.
+        db_session.query(PublicationRevisionModel).filter(
+            PublicationRevisionModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        db_session.query(RevocationModel).filter(RevocationModel.workspace_id == ws.id).delete(
+            synchronize_session=False
+        )
+        db_session.query(InvalidationEventModel).filter(
+            InvalidationEventModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
         db_session.query(ClaimEvidenceModel).filter(
             ClaimEvidenceModel.assertion_id.in_(assertion_ids)
         ).delete(synchronize_session=False)
