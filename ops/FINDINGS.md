@@ -343,3 +343,21 @@ attempt (urllib hiccup) — verify via event-log timestamps and retry once.
 Also: conversation FINISHED with uncommitted tree again (AO-F19); salvage
 path unchanged. Detector live-verified: en/de/ru/zh/ja correct, code excluded,
 empty → und.
+
+## AO-F23 (2026-10-28, Step 10 inc2)
+Accepted nudge can end the conversation with ZERO deliverables (AO-F17
+variant): after ~30 min of clean-tree overthink, nudge #1 (explicit gap list)
+was accepted (200) and the conversation transitioned running → finished in
+~30 min without a single file written; the final stream showed the agent had
+a sound design (widen the external_identities unique constraint to include
+document_id — a real inc-1 bug) but never wrote it. Resume attempt #2 (same
+conversation, approved design) was accepted and went fully STALLED:
+exec=running but zero events/deltas/files for 25+ min (stale state).
+Escalation ladder: 2 nudge failures + 1 stall → supervisor completes the
+increment directly on the host (AO-F17). Detection: exec=running with no
+event-log growth for >15 min AND clean git tree = stalled, not slow.
+Also found: inc-1 external_identities unique constraint
+(workspace, system, normalized_id) EXCLUDES document_id — three documents
+sharing one arxiv id would collide. Inc-2 migration widens it to
+(workspace, system, normalized_id, document_id); clustering groups by
+(system, normalized_id) across documents.
