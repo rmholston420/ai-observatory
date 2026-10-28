@@ -34,7 +34,7 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
 
 ## Summary
 
-- Step 08 IN_PROGRESS (2026-10-27): parsing layer. Three increments committed:
+- Step 08 COMPLETE (2026-10-27): parsing layer. Three increments committed:
   (1) `HtmlProfile` (`parsing/html_profile.py`) — stdlib `html.parser` main-text
   extraction with byte-stable locators, tables/code preserved, no crash on
   malformed input; registry wiring in `parsing/__init__.py`. (2) media-type
@@ -53,7 +53,14 @@ VALIDATED, ACCEPTED. `IMPLEMENTED` is not synonymous with `ACCEPTED`.
   optional framework becomes mandatory), `tests/test_parsing_plugins.py`
   (13 tests, offline). `make check` green (223 unit tests, ruff, mypy 47
   files, tsc, eslint, vitest 16) with zero DB access.
-- 18 steps (09–23) remain NOT_STARTED; Step 08 IN_PROGRESS.
+- 17 steps (09–23) remain NOT_STARTED. Step 08 acceptance (per
+  ops/step08-closure-checklist.md): all blocks resolve to a document version
+  (byte-locator integrity asserted in tests); code preserved (pre/code exact
+  chars); malformed documents do not crash workers (garbage/oversize/undecodable
+  → quarantined parse run, no raise); parser upgrades create new parse runs
+  (two profiles on one version → two runs, old untouched); plugin path: default
+  pipeline never imports plugins, bad entry → PluginError without breaking
+  built-ins. DB suite 25/25 green (ops/db_url.py).
 - Step 04 VALIDATED (2026-10-27): durable jobs layer implemented in
   `src/ai_observatory/jobs/` (queue with transactional leasing via
   FOR UPDATE SKIP LOCKED + hot-path indexes, monotonically increasing fencing

@@ -1,9 +1,56 @@
 # AI Observatory — Handoff
 
-Last updated: 2026-10-27, end of Step 04.
+Last updated: 2026-10-27, end of Step 08.
 
 ## Where we are
 
+Steps 00–08 are complete and host-verified. Steps 05–07 added the ingest
+layer: Step 05 fetch pipeline (SSRF-safe transport, fetch policy, limits,
+content-addressed store, importer), Step 06 evidence/search pipeline (query,
+ranking, citations, search CLI), Step 07 collection (six connector types:
+RSS/Atom, GitHub releases, watched repo files, arXiv, web page, Hugging Face;
+conditional-request dedup; stdlib cron scheduler with per-slot idempotent
+outage backfill; coverage accounting; `ao schedules`/`ao collect` CLI; 52
+offline tests + 25/25 DB integration tests). Step 08 (parsing layer, this
+session) is complete: (1) `HtmlProfile` (`parsing/html_profile.py`) — stdlib
+`html.parser.HTMLParser` main-text extraction with byte-stable locators
+(`raw[byte_start:byte_end]` always contains the block's verbatim text),
+tables preserved as pipe-tables with caption, `<pre>`/`<code>` exact chars
+with language, nav/script/style chrome skipped, never raises on malformed
+HTML; (2) media-type profile selection (`select_profile`: text/html +
+application/xhtml → HtmlProfile, everything else/None → MarkdownProfile),
+`import_and_parse(parser_profile=...)` override kwarg (unknown → KeyError),
+parser-upgrade rule (reused version returns early only when a completed run
+with the same config_hash exists; a changed profile records a NEW parse run
+on the same version, old run untouched, re-same-profile idempotent),
+quarantine + resource limits (MAX_PARSE_BYTES / MAX_BLOCKS, oversize or
+undecodable or over-limit → status="quarantined" parse run + visible
+`ImportParseResult.quarantined`, never a raised exception — malformed
+documents do not crash workers); (3) optional document-parser plugin
+(`parsing/plugins.py`: `AIO_PARSER_PLUGINS` env, colon-separated
+`module:attr` entries, lazy load once per process only on a non-built-in
+`parser_profile` selection — the default pipeline never imports, requires, or
+find_spec-gates a plugin, satisfying "no optional framework as mandatory
+dependency"; `PluginError` on bad entries, protocol-shape validation,
+registry made mutable over the immutable `_BUILTIN_PROFILES` baseline),
+`parsing/plugin/README.md`, test-only `tests/plugins/dummy_pdf_profile.py`
+(BYPDF: example, zero new dependencies), 13 offline plugin tests. Closure
+gate: `make check` EXIT=0 (223+ unit tests, ruff, mypy strict, tsc, eslint,
+vitest), plugin tests 13/13, DB suite 25/25 (AIO_DATABASE_URL via
+ops/db_url.py). Commits: `8adb2c5` (inc 1), `91711b9` (inc 2), inc 3
+`e6c0cf7` (host-verified). See ops/step08-closure-checklist.md for the
+acceptance mapping and ops/FINDINGS.md (AO-F1–F21) for the operational
+ledger.
+
+## What Step 09 and later need (carried over)
+
+Step 09 (multilingual pipeline) comes next per BUILD_SPEC: scope it against
+the FINAL Step 08 parsing surface (ContentBlock byte locators, parse-run
+versioning, quarantine) before writing prompts — the translator/alignment
+layers build on top of it. Standing constraints: no hosted inference or paid
+services without approval; no optional framework as mandatory dependency;
+untrusted ingested documents must not be executed as instructions; work one
+bounded milestone at a time; never invent benchmark results.
 Steps 00–04 are complete and VALIDATED. The repository now has the
 implementation ledger, environment baseline, ADR-0001, the pinned dependency
 matrix, the Step 01 scaffold (FastAPI backend, Vite/React frontend, `ao`
