@@ -22,6 +22,7 @@ from ai_observatory.db.engine import create_engine_from_settings
 from ai_observatory.db.models import (
     AuditEventModel,
     BenchmarkObservationModel,
+    ChangeSetModel,
     ClaimAssertionModel,
     ClaimEvidenceModel,
     ClaimModel,
@@ -119,6 +120,11 @@ def cleanup(db_session: Session):
         db_session.query(ContradictionProposalModel).filter(
             ContradictionProposalModel.workspace_id == ws.id
         ).delete(synchronize_session=False)
+        # Claim ledger extraction (Step 11 inc 3): change_sets are
+        # workspace-keyed; delete before the workspace goes away.
+        db_session.query(ChangeSetModel).filter(ChangeSetModel.workspace_id == ws.id).delete(
+            synchronize_session=False
+        )
         db_session.query(ClaimEvidenceModel).filter(
             ClaimEvidenceModel.assertion_id.in_(assertion_ids)
         ).delete(synchronize_session=False)
