@@ -34,11 +34,13 @@ from ai_observatory.dedup.near_duplicate import (
     scan_near_duplicates,
     simhash,
 )
+from ai_observatory.dedup.resolution import ResolutionResult, resolve_near_duplicate
 
 __all__ = [
     "CANDIDATE_THRESHOLD",
     "EVIDENCE_KINDS",
     "RELATIONS",
+    "ResolutionResult",
     "SupportCounts",
     "cluster_by_shared_identity",
     "confirm_candidate",
@@ -50,6 +52,7 @@ __all__ = [
     "record_origin_evidence",
     "record_origin_relation",
     "register_identity",
+    "resolve_near_duplicate",
     "scan_near_duplicates",
     "simhash",
     "support_counts",
