@@ -1,0 +1,10 @@
+{
+  "mcp_config": {
+    "ai-observatory": {
+      "command": "/opt/ai-observatory-mcp/venv/bin/python",
+      "args": ["/opt/ai-observatory-mcp/aio_mcp_entry.py"],
+      "description": "AI Observatory knowledge base (host Collosus, workspace ffa934e8): kb_search/kb_get_entity/kb_get_claim/kb_get_evidence/kb_build_context/kb_get_changes/kb_get_coverage (read) and kb_propose_correction/kb_submit_source/kb_submit_experiment_result (propose-only \u2014 never approve/delete/merge/policy). Stdio; self-mints a 1h token at startup.",
+      "timeout": 120.0
+    }
+  }
+}
