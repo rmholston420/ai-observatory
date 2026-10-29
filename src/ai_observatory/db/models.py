@@ -1306,6 +1306,7 @@ class ContextPacketModel(Base):
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     request: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     selected_evidence: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    contradictions: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
     token_accounting: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     warnings: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(

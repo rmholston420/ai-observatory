@@ -393,6 +393,7 @@ def _persist(
         snapshot=payload["snapshot"],
         request=request_record,
         selected_evidence=payload["selected_evidence"],
+        contradictions=payload.get("contradictions", []),
         token_accounting=payload["token_accounting"],
         warnings=payload["warnings"],
         created_at=datetime.now(UTC),

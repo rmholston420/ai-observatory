@@ -16,9 +16,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import Body, FastAPI, Header, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -26,6 +27,8 @@ from ai_observatory import __version__
 from ai_observatory.auth.evidence_gate import EvidenceGate
 from ai_observatory.auth.service import AuthError
 from ai_observatory.config import get_settings
+from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
+from ai_observatory.context.service import ContextRequestError, build_context, get_packet
 from ai_observatory.db import Records
 from ai_observatory.db.engine import (
     create_engine_from_settings,
@@ -40,13 +43,21 @@ _BEARER_PREFIX = "Bearer "
 
 
 def _extract_bearer(authorization: str | None) -> str:
-    """Pull the raw token out of an ``Authorization: Bearer <token>`` header."""
+    """Pull the raw token out of an ``Authorization: Bearer <t>`` header."""
     if authorization is None:
         return ""
     value = authorization.strip()
     if not value.startswith(_BEARER_PREFIX):
         return ""
     return value[len(_BEARER_PREFIX) :].strip()
+
+
+def _parse_workspace_id(body: dict[str, Any]) -> uuid.UUID:
+    """Extract and validate ``workspace_id`` from the build request body."""
+    try:
+        return uuid.UUID(str(body["workspace_id"]))
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=422, detail="workspace_id must be a UUID") from None
 
 
 @contextmanager
@@ -138,6 +149,83 @@ def create_app() -> FastAPI:
                 for r in hits
             ],
         }
+
+    @app.post("/v1/contexts", tags=["context"])
+    def build_agent_context(
+        body: dict[str, Any] = Body(...),  # noqa: B008
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        """Build and persist one agent context packet (§18.1, §19.1).
+
+        Evidence-gated like search: no token → 401, token without
+        ``evidence:read`` → 403 (nothing is disclosed, deny is audited).
+        The request body carries ``workspace_id`` plus the §18.4 context
+        request (``profile_name`` required; ``intent`` defaults to EXPLORE,
+        ``token_budget``, ``question``, ``snapshot_revision``,
+        ``include_provisional``). Returns the packet JSON including the
+        reproducibility manifest. 404 unknown workspace; 422 an
+        un-honorable request (bad intent, unknown profile, ...).
+        """
+        raw_token = _extract_bearer(authorization)
+        with _db_session() as (_engine, session):
+            workspace_id = _parse_workspace_id(body)
+            workspace = session.get(WorkspaceModel, workspace_id)
+            if workspace is None:
+                raise HTTPException(status_code=404, detail="workspace not found")
+
+            gate = EvidenceGate(session)
+            try:
+                gate.authorize(raw_token, workspace_id, "evidence.search")
+            except AuthError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
+            try:
+                packet = build_context(session, workspace, body)
+            except ContextRequestError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        return packet_to_json(**packet_fields(packet))
+
+    @app.get("/v1/contexts/{packet_id}", tags=["context"])
+    def retrieve_context(
+        workspace_id: uuid.UUID,
+        packet_id: uuid.UUID,
+        fmt: str = Query("json", description="json or markdown."),
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        """Retrieve a stored packet (§19.1), as JSON or Markdown.
+
+        Same evidence gate as build. Markdown is a pure rendering of the
+        stored row — every section (facts, contradictions, warnings,
+        accounting, manifest) is present; rendering never drops content.
+        404 for an unknown packet; 403/401 per the gate.
+        """
+        raw_token = _extract_bearer(authorization)
+        with _db_session() as (_engine, session):
+            workspace = session.get(WorkspaceModel, workspace_id)
+            if workspace is None:
+                raise HTTPException(status_code=404, detail="workspace not found")
+
+            gate = EvidenceGate(session)
+            try:
+                gate.authorize(raw_token, workspace_id, "evidence.search")
+            except AuthError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
+            try:
+                packet = get_packet(session, workspace, packet_id)
+            except ContextRequestError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        fields = packet_fields(packet)
+        if fmt == "markdown":
+            return Response(
+                content=packet_to_markdown(**fields),
+                media_type="text/markdown; charset=utf-8",
+            )
+        if fmt != "json":
+            raise HTTPException(status_code=422, detail="fmt must be json or markdown")
+        return JSONResponse(content=packet_to_json(**fields))
 
     return app
 

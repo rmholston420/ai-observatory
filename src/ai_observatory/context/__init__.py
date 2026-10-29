@@ -20,6 +20,11 @@ from ai_observatory.context.budgeting import (
     make_plan,
     select_facts,
 )
+from ai_observatory.context.export import (
+    packet_fields,
+    packet_to_json,
+    packet_to_markdown,
+)
 from ai_observatory.context.intents import INTENTS, IntentPolicy, admits, policy_for
 from ai_observatory.context.packet import (
     INSUFFICIENT_EVIDENCE,
@@ -66,6 +71,9 @@ __all__ = [
     "list_profiles",
     "make_plan",
     "parse_context_request",
+    "packet_fields",
+    "packet_to_json",
+    "packet_to_markdown",
     "policy_for",
     "profile_content",
     "profile_revision",

@@ -146,6 +146,7 @@ def assemble_packet(
             "snapshot": snapshot,
             "request": request,
             "selected_evidence": [],
+            "contradictions": list(contradictions or []),
             "token_accounting": token_accounting,
             "warnings": all_warnings
             + [
@@ -160,6 +161,7 @@ def assemble_packet(
         "snapshot": snapshot,
         "request": request,
         "selected_evidence": kept_facts,
+        "contradictions": list(contradictions or []),
         "token_accounting": token_accounting,
         "warnings": all_warnings,
     }

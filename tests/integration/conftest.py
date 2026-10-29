@@ -49,6 +49,7 @@ from ai_observatory.db.models import (
     ParseRunModel,
     PrincipalModel,
     PrincipalTokenModel,
+    ProjectProfileModel,
     PublicationRevisionModel,
     PublishedEffectModel,
     RevocationModel,
@@ -150,6 +151,11 @@ def cleanup(db_session: Session):
         ).delete(synchronize_session=False)
         db_session.query(ContextPacketModel).filter(
             ContextPacketModel.workspace_id == ws.id
+        ).delete(synchronize_session=False)
+        # Step 15 inc 1: project profiles are workspace-keyed (RESTRICT).
+        # Delete before the workspace goes away.
+        db_session.query(ProjectProfileModel).filter(
+            ProjectProfileModel.workspace_id == ws.id
         ).delete(synchronize_session=False)
         # Step 13: entity + taxonomy spine is workspace-keyed (RESTRICT on
         # the workspace). Delete workspace-keyed rows explicitly; names and

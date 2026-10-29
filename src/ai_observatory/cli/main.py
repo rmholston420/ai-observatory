@@ -395,6 +395,117 @@ def collect_coverage(
         engine.dispose()
 
 
+context_app = typer.Typer(
+    name="context",
+    help="Build and view agent context packets (needs AIO_DATABASE_URL).",
+    no_args_is_help=True,
+)
+app.add_typer(context_app, name="context")
+
+
+@context_app.command("build")
+def context_build(
+    workspace: str = typer.Option(..., "--workspace", "-w", help="Workspace id (uuid)."),
+    profile: str = typer.Option(..., "--profile", "-p", help="Project profile name."),
+    intent: str = typer.Option(
+        "EXPLORE", "--intent", "-i", help="EXPLORE/INVESTIGATE/VERIFY/PLAN/DEBUG/REVIEW/IMPLEMENT."
+    ),
+    question: str | None = typer.Option(
+        None, "--question", "-q", help="Optional question to rank by."
+    ),
+    token_budget: int = typer.Option(
+        4000, "--token-budget", "-b", help="Token budget for the packet."
+    ),
+    snapshot_revision: int | None = typer.Option(
+        None, "--snapshot-revision", "-r", help="Pin an explicit revision (default: latest)."
+    ),
+    include_provisional: bool | None = typer.Option(
+        None, "--include-provisional", help="Force provisional in/out (default: intent policy)."
+    ),
+    as_markdown: bool = typer.Option(
+        False, "--markdown", "-m", help="Render Markdown instead of JSON."
+    ),
+) -> None:
+    """Build and persist one context packet; print it as JSON or Markdown."""
+    import uuid as _uuid
+
+    from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
+    from ai_observatory.context.service import ContextRequestError, build_context
+    from ai_observatory.db.models import WorkspaceModel
+
+    try:
+        ws_id = _uuid.UUID(workspace)
+    except ValueError:
+        typer.echo(f"error: workspace is not a uuid: {workspace}", err=True)
+        raise typer.Exit(code=2) from None
+
+    engine, session = _jobs_session()
+    try:
+        workspace_model = session.get(WorkspaceModel, ws_id)
+        if workspace_model is None:
+            typer.echo(f"error: workspace not found: {ws_id}", err=True)
+            raise typer.Exit(code=1)
+        request = {
+            "profile_name": profile,
+            "intent": intent,
+            "token_budget": token_budget,
+            "question": question,
+            "snapshot_revision": snapshot_revision,
+            "include_provisional": include_provisional,
+        }
+        try:
+            packet = build_context(session, workspace_model, request)
+        except ContextRequestError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        fields = packet_fields(packet)
+        if as_markdown:
+            typer.echo(packet_to_markdown(**fields))
+        else:
+            _print_json(packet_to_json(**fields))
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@context_app.command("show")
+def context_show(
+    packet_id: str = typer.Argument(..., help="Packet id (uuid)."),
+    workspace: str = typer.Option(..., "--workspace", "-w", help="Workspace id (uuid)."),
+    as_markdown: bool = typer.Option(
+        False, "--markdown", "-m", help="Render Markdown instead of JSON."
+    ),
+) -> None:
+    """Show a stored context packet as JSON or Markdown (same rendering as the API)."""
+    import uuid as _uuid
+
+    from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
+    from ai_observatory.context.service import ContextRequestError, get_packet
+    from ai_observatory.db.models import WorkspaceModel
+
+    ws_id = _uuid.UUID(workspace)
+    pid = _uuid.UUID(packet_id)
+    engine, session = _jobs_session()
+    try:
+        workspace_model = session.get(WorkspaceModel, ws_id)
+        if workspace_model is None:
+            typer.echo(f"error: workspace not found: {ws_id}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            packet = get_packet(session, workspace_model, pid)
+        except ContextRequestError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        fields = packet_fields(packet)
+        if as_markdown:
+            typer.echo(packet_to_markdown(**fields))
+        else:
+            _print_json(packet_to_json(**fields))
+    finally:
+        session.close()
+        engine.dispose()
+
+
 if __name__ == "__main__":
     sys.exit(app())
 
