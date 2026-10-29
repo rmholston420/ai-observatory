@@ -5,8 +5,12 @@ lexical search, multilingual dense retrieval, structured claim filtering,
 temporal/change queries, bounded relationship traversal, and RRF-fused
 hybrid ranking with optional reranking and full query provenance.
 
-Inc 1 (this step): embedding profiles (§17.4 "never mix" rule) and the
-embedding provider contract (§17 / B-01 local llama.cpp server).
+Inc 1: embedding profiles (§17.4 "never mix" rule) and the embedding
+provider contract (B-01 local llama.cpp server).
+Inc 2: §17.1/§17.3 lexical + exact-identifier lanes, pgvector dense lane
+(§17.1 mode 4), RRF fusion (§17.2), and the §17.6 orchestrator with §17.7
+provenance and §17.8 graceful degradation.
+Inc 3: §17.5 HNSW index management + §17.6 approximate-vs-exact baseline.
 """
 
 from __future__ import annotations
@@ -19,6 +23,16 @@ from ai_observatory.retrieval.embeddings import (
     cosine_similarity,
     l2_normalize,
 )
+from ai_observatory.retrieval.fusion import (
+    RankedHit,
+    dedup_by_evidence_identity,
+    reciprocal_rank_fusion,
+)
+from ai_observatory.retrieval.lexical import (
+    english_lexical_search,
+    exact_identifier_search,
+    original_lexical_search,
+)
 from ai_observatory.retrieval.profiles import (
     NORMALIZATIONS,
     ProfileError,
@@ -27,6 +41,18 @@ from ai_observatory.retrieval.profiles import (
     record_profile,
     require_active_profile,
     same_profile,
+)
+from ai_observatory.retrieval.search import RetrievalResult, hybrid_search
+from ai_observatory.retrieval.vector import (
+    HNSW_INDEX_NAME,
+    HNSW_MAX_DIMENSIONS,
+    VectorUnsupported,
+    compare_approximate_vs_exact,
+    dense_candidates,
+    ensure_hnsw_index,
+    exact_baseline,
+    hnsw_index_state,
+    supports_vector,
 )
 
 __all__ = [
@@ -43,4 +69,21 @@ __all__ = [
     "record_profile",
     "require_active_profile",
     "same_profile",
+    "RankedHit",
+    "dedup_by_evidence_identity",
+    "reciprocal_rank_fusion",
+    "exact_identifier_search",
+    "english_lexical_search",
+    "original_lexical_search",
+    "RetrievalResult",
+    "hybrid_search",
+    "HNSW_INDEX_NAME",
+    "HNSW_MAX_DIMENSIONS",
+    "VectorUnsupported",
+    "compare_approximate_vs_exact",
+    "dense_candidates",
+    "ensure_hnsw_index",
+    "exact_baseline",
+    "hnsw_index_state",
+    "supports_vector",
 ]

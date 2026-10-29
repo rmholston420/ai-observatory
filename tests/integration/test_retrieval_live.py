@@ -125,17 +125,77 @@ def test_hybrid_search_runs_dense_on_postgres(live_env):
 def test_dimension_mismatch_profile_refused(live_env):
     _seed_version(live_env, "some document text for the vector store")
     live_env.session.commit()
-    # record a profile whose dimension disagrees with the provider (§17.5)
+    # Record a fresh active profile whose dimension disagrees with the
+    # provider (§17.5). Unique revisions: record_profile is idempotent on the
+    # (model, weights, tokenizer) triple, so a fixed revision would fetch a
+    # stale row from an earlier run instead of creating this one.
+    bad_rev = f"mismatch-{uuid.uuid4().hex[:8]}"
     bad = record_profile(
         live_env.session,
         model_id=MODEL_ID,
-        weights_revision="w",
-        tokenizer_revision="t",
+        weights_revision=bad_rev,
+        tokenizer_revision=bad_rev,
         dimension=768,
     )
+    assert bad.active is True
     live_env.session.commit()
     with pytest.raises(VectorUnsupported, match="dimension mismatch"):
         dense_candidates(live_env.session, live_env.ws.id, "query", live_env.prov, limit=5)
     # restore a clean active state (deactivate the 768-dim profile)
     bad.active = False
     live_env.session.commit()
+
+
+# --- inc 3: HNSW index + approximate-vs-exact (§17.5/§17.6) -----------------
+
+
+def test_hnsw_index_create_and_state(live_env):
+    from ai_observatory.retrieval.vector import ensure_hnsw_index, hnsw_index_state
+
+    _seed_version(live_env, "hnsw index state and creation smoke text")
+    live_env.session.commit()
+    st = ensure_hnsw_index(live_env.session, dimensions=1024)
+    assert st["index_exists"] is True
+    assert st["metric"] == "cosine"
+    st2 = ensure_hnsw_index(live_env.session, dimensions=1024)
+    assert st2["created"] is False
+    state = hnsw_index_state(live_env.session)
+    assert state["index_exists"] is True
+    assert state["pgvector_version"]
+
+
+def test_exact_baseline_matches_planner_top1(live_env):
+    from ai_observatory.retrieval.vector import exact_baseline
+
+    good = _seed_version(live_env, "dense retrieval fuses embeddings with lexical results")
+    _seed_version(live_env, "quarterly financial revenue growth by region and cohort")
+    live_env.session.commit()
+    qv = live_env.prov.embed_query("vector search over document evidence")
+    exact = exact_baseline(live_env.session, live_env.ws.id, qv, limit=5)
+    assert exact
+    assert exact[0].payload["version_id"] == str(good.id)
+    assert all(0.0 <= h.payload["cosine_distance"] <= 2.0 for h in exact)
+
+
+def test_compare_approximate_vs_exact_report(live_env):
+    from ai_observatory.retrieval.vector import compare_approximate_vs_exact
+
+    _seed_version(live_env, "dense retrieval fuses embeddings with lexical results")
+    _seed_version(live_env, "quarterly financial revenue growth by region and cohort")
+    _seed_version(live_env, "banana smoothie recipe with oat milk")
+    live_env.session.commit()
+    report = compare_approximate_vs_exact(
+        live_env.session,
+        live_env.ws.id,
+        "vector search over document evidence",
+        live_env.prov,
+        limit=5,
+    )
+    assert report["limit"] == 5
+    assert report["approx_keys"]
+    assert report["exact_keys"]
+    assert 0.0 <= report["jaccard"] <= 1.0
+    assert report["overlap"] == len(set(report["approx_keys"]) & set(report["exact_keys"]))
+    assert report["approx_ms"] > 0
+    assert report["exact_ms"] > 0
+    assert report["approx_keys"][0] == report["exact_keys"][0]

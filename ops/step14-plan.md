@@ -37,6 +37,13 @@ Increments:
 - inc 3: `retrieval/vector.py` (dense candidates via pgvector
   cosine/inner product, dimension + profile check, HNSW vs exact
   comparison helper, approximate-vs-exact comparison report). LIVE only.
+  Delivered: dense core (§17.1 mode 4) + `ensure_hnsw_index`/
+  `hnsw_index_state` (§17.5, dimension validated before any engine
+  contact, idempotent DDL, post-creation re-query) + `exact_baseline`
+  (pure Python cosine over stored vectors, zero-norm/width-mismatch rows
+  excluded) + `compare_approximate_vs_exact` (§17.6: EXPLAIN detects
+  index-active runs, Jaccard + max rank shift + per-run latency,
+  top-1 agreement).
 - inc 4: `retrieval/rerank.py` (optional reranker provider + fuse-with-
   warning on failure), temporal/applicability filters (valid_from/valid_to
   + applicability JSONB containment), bounded relationship traversal
