@@ -1,23 +1,29 @@
 """Agent intent modes and per-mode evidence policies (§18.2).
 
 Six intents. Each mode selects which published assertions a packet may
-include — the policy is a pure function of the assertion's status,
-assessment dimensions, and the request flags, so packet building stays
-deterministic and testable offline.
+include. The policy is a pure function of the assertion's status, which
+assessment dimensions it has RECORDED, and the request flags — so packet
+building stays deterministic and testable offline.
 
-Policy shape per mode:
-- ``status_admitted``: claim statuses this mode may surface (all 7 are
-  surfaced for VERIFY — uncertainty is first-class there).
-- ``min_assessment``: for dimensions the mode cares about, the minimum
-  0..1 score required (None = no floor).
+Admission rules per mode:
+- ``status_admitted``: the claim statuses this mode may surface (all 7 for
+  VERIFY — uncertainty is first-class there).
+- ``required_dimensions``: assessment dimensions that must be RECORDED for
+  the assertion to be admitted. This is presence, not a numeric score —
+  assessments store free-text results (§15.4), so we never invent a scale.
+  A required dimension with no recorded assessment FAILS (honesty: absence
+  is not a pass).
 - ``provisional_by_default``: whether labeled provisional material is
   admitted when the request does not say otherwise (§18.2: EXPLORE "can
   include clearly labeled provisional ideas").
+- ``emphasize_uncertainty``: the packet must surface contradictions and
+  unresolved uncertainty prominently (never trimmed).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Collection
+from dataclasses import dataclass
 
 from ai_observatory.claims.ledger import (
     ASSESSMENT_DIMENSIONS,
@@ -40,7 +46,7 @@ class IntentPolicy:
 
     intent: str
     status_admitted: frozenset[str]
-    min_assessment: dict[str, float] = field(default_factory=dict)
+    required_dimensions: tuple[str, ...] = ()
     provisional_by_default: bool = False
     emphasize_uncertainty: bool = False
     rationale: str = ""
@@ -64,7 +70,7 @@ _POLICIES: dict[str, IntentPolicy] = {
                 "DISPUTED",
             }
         ),
-        min_assessment={"directness": 0.3},
+        required_dimensions=("directness",),
         rationale="Design needs options incl. disputed (labeled); superseded are not options.",
     ),
     "IMPLEMENT": IntentPolicy(
@@ -72,7 +78,7 @@ _POLICIES: dict[str, IntentPolicy] = {
         status_admitted=frozenset(
             {"SOURCE_CHECKED", "INDEPENDENTLY_SUPPORTED", "LOCALLY_REPRODUCED"}
         ),
-        min_assessment={"applicability": 0.5, "directness": 0.5},
+        required_dimensions=("applicability", "directness"),
         rationale="Implementation prefers applicable, primary, tested material.",
     ),
     "VERIFY": IntentPolicy(
@@ -92,13 +98,13 @@ _POLICIES: dict[str, IntentPolicy] = {
                 "DISPUTED",
             }
         ),
-        min_assessment={"directness": 0.3},
+        required_dimensions=("directness",),
         rationale="Debugging needs exact behavior incl. known-bad/disputed; no provisional.",
     ),
     "REVIEW": IntentPolicy(
         intent="REVIEW",
         status_admitted=frozenset(CLAIM_STATUSES) - {"RETRACTED"},
-        min_assessment={"extraction_accuracy": 0.5},
+        required_dimensions=("extraction_accuracy",),
         emphasize_uncertainty=True,
         rationale="Review re-checks provenance; low extraction-accuracy material excluded.",
     ),
@@ -117,33 +123,31 @@ def admits(
     policy: IntentPolicy,
     *,
     status: str,
-    assessments: dict[str, float] | None,
+    recorded_dimensions: Collection[str] | None,
     provisional: bool,
     include_provisional: bool | None,
 ) -> tuple[bool, str]:
     """Decide admission of one assertion; returns (admitted, reason).
 
-    ``include_provisional`` is the request flag; when absent the mode's
-    ``provisional_by_default`` applies. Status not admitted is rejected.
-    Assessment floors use the recorded value when present; a MISSING
-    dimension fails the floor (honesty: absence of a score is not a pass).
+    ``recorded_dimensions`` is the collection of assessment dimensions that
+    have a recorded latest assessment for this assertion. Every
+    ``required_dimensions`` entry must be present, else the assertion is
+    rejected (a missing recording is not a pass). ``include_provisional``
+    is the request flag; when absent the mode's ``provisional_by_default``
+    applies.
     """
     if status not in policy.status_admitted:
         return False, f"status {status} not admitted for {policy.intent}"
-    is_provisional = provisional
-    if is_provisional:
+    recorded = set(recorded_dimensions or ())
+    for dimension in policy.required_dimensions:
+        if dimension not in ASSESSMENT_DIMENSIONS:
+            raise ValueError(f"unknown assessment dimension {dimension!r}")
+        if dimension not in recorded:
+            return False, f"no recorded assessment for {dimension} (required for {policy.intent})"
+    if provisional:
         allow = (
             policy.provisional_by_default if include_provisional is None else include_provisional
         )
         if not allow:
             return False, "provisional material not admitted for this mode/request"
-    assessments = assessments or {}
-    for dimension, floor in policy.min_assessment.items():
-        if dimension not in ASSESSMENT_DIMENSIONS:
-            raise ValueError(f"unknown assessment dimension {dimension!r}")
-        value: float | None = assessments.get(dimension)
-        if value is None:
-            return False, f"no recorded assessment for {dimension} (floor {floor})"
-        if value < floor:
-            return False, f"{dimension}={value} below floor {floor}"
     return True, "admitted"

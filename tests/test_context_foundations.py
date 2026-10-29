@@ -149,7 +149,7 @@ def test_retracted_never_admitted_outside_verify():
         admitted, reason = admits(
             policy,
             status="RETRACTED",
-            assessments={},
+            recorded_dimensions=(),
             provisional=False,
             include_provisional=True,
         )
@@ -160,13 +160,13 @@ def test_retracted_never_admitted_outside_verify():
             assert not admitted, f"{intent} must not admit RETRACTED"
 
 
-def test_implement_requires_applicability_floor():
+def test_implement_requires_applicability_recorded():
     policy = policy_for("IMPLEMENT")
-    # source-checked passes status; missing applicability fails (honesty)
+    # source-checked passes status; missing applicability recording fails (honesty)
     ok, why = admits(
         policy,
         status="SOURCE_CHECKED",
-        assessments={"directness": 0.9},
+        recorded_dimensions=["directness"],
         provisional=False,
         include_provisional=None,
     )
@@ -174,53 +174,62 @@ def test_implement_requires_applicability_floor():
     ok, _ = admits(
         policy,
         status="SOURCE_CHECKED",
-        assessments={"directness": 0.9, "applicability": 0.7},
+        recorded_dimensions=["directness", "applicability"],
         provisional=False,
         include_provisional=None,
     )
     assert ok
 
 
-def test_explore_admits_provisional_by_default_verify_requires_flag():
+def test_explore_admits_provisional_by_default_implement_requires_flag():
     explore = policy_for("EXPLORE")
     ok, _ = admits(
-        explore, status="REPORTED", assessments={}, provisional=True, include_provisional=None
+        explore,
+        status="REPORTED",
+        recorded_dimensions=(),
+        provisional=True,
+        include_provisional=None,
     )
     assert ok, "EXPLORE admits labeled provisional by default"
     # request flag can still exclude
     ok, _ = admits(
-        explore, status="REPORTED", assessments={}, provisional=True, include_provisional=False
+        explore,
+        status="REPORTED",
+        recorded_dimensions=(),
+        provisional=True,
+        include_provisional=False,
     )
     assert not ok
     implement = policy_for("IMPLEMENT")
     ok, why = admits(
         implement,
         status="SOURCE_CHECKED",
-        assessments={"directness": 0.9, "applicability": 0.9},
+        recorded_dimensions=["directness", "applicability"],
         provisional=True,
         include_provisional=None,
     )
     assert not ok and "provisional" in why
 
 
-def test_missing_assessment_dimension_fails_floor():
-    policy = policy_for("REVIEW")
-    ok, why = admits(
-        policy, status="REPORTED", assessments={}, provisional=False, include_provisional=None
-    )
-    assert not ok and "extraction_accuracy" in why, why
-
-
-def test_assessment_below_floor_rejected():
+def test_missing_required_dimension_rejected():
     policy = policy_for("REVIEW")
     ok, why = admits(
         policy,
         status="REPORTED",
-        assessments={"extraction_accuracy": 0.2},
+        recorded_dimensions=[],
         provisional=False,
         include_provisional=None,
     )
-    assert not ok and "below floor" in why
+    assert not ok and "extraction_accuracy" in why, why
+    # recorded → admitted
+    ok, _ = admits(
+        policy,
+        status="REPORTED",
+        recorded_dimensions=["extraction_accuracy"],
+        provisional=False,
+        include_provisional=None,
+    )
+    assert ok
 
 
 # --- §18.7 token budgeting ----------------------------------------------------
