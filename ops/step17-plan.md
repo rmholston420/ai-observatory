@@ -126,6 +126,12 @@ are one subsystem; note in plan).
 ## Acceptance mapping (spec)
 - "Factual paragraphs have valid support" → inc 2 sidecar + validation.
 - "Contradictions remain visible" → inc 2 Disagreements section.
-- "Human notes survive regeneration" → inc 3+4 tests.
-- "One source change refreshes only affected pages" → inc 4 trigger test
-  + live acceptance.
+- "Human notes survive regeneration" → DONE: `test_human_notes_survive_regeneration`
+  (offline) + `test_acceptance_note_survives_refresh_on_postgres` (live PG),
+  both in `0944b63`.
+- "One source change refreshes only affected pages" → DONE: inc 3 trigger tests
+  (`test_refresh_due_pages_touched_only`) + live acceptance.
+
+## Gate / test status
+- [x] final: gate green (ruff + mypy + offline suite) + all 5 acceptance criteria
+  verified. Step 17 DONE `0944b63`/`34cecc7`.
