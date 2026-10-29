@@ -85,3 +85,69 @@ def test_required_and_novelty_gates_on_postgres(env):
         create_hypothesis(session, workspace=ws, prior_art_state="GLOBALLY_NOVEL", **VALID)
     h = create_hypothesis(session, workspace=ws, **VALID)
     assert novelty_label(h) == NOVELTY_UNKNOWN
+
+
+def test_operators_on_postgres(env):
+    from datetime import timedelta
+
+    from ai_observatory.claims import add_assertion, create_claim
+    from ai_observatory.db.models import ClaimEvidenceModel
+    from ai_observatory.research.operators import OperatorSpec, run_operator
+
+    records, session, ws = env
+
+    def sp(operator):
+        return OperatorSpec(
+            operator=operator,
+            corpus_scope={"snapshot": "latest"},
+            project_scope=None,
+            max_evidence=50,
+            model_call_budget=0,
+            token_budget=0,
+            wall_clock_budget=timedelta(minutes=5),
+            output_schema="finding[]",
+            stopping_condition="scope exhausted",
+        )
+
+    c1 = create_claim(session, workspace=ws, claim_family="ingest")
+    c2 = create_claim(session, workspace=ws, claim_family="ingest")
+    a1 = add_assertion(
+        session,
+        workspace=ws,
+        claim=c1,
+        subject="pipe",
+        predicate="throughput",
+        typed_object={"type": "literal", "value": 100},
+    )
+    a2 = add_assertion(
+        session,
+        workspace=ws,
+        claim=c2,
+        subject="pipe",
+        predicate="throughput",
+        typed_object={"type": "literal", "value": 100},
+    )
+    for a in (a1, a2):
+        session.add(ClaimEvidenceModel(assertion_id=a.id, stance="supports"))
+    # evidence-free assertion the gap finder must flag
+    add_assertion(
+        session,
+        workspace=ws,
+        claim=c1,
+        subject="cold",
+        predicate="startup_s",
+        typed_object={"type": "literal", "value": 3},
+    )
+    session.flush()
+
+    conv = run_operator(session, ws, sp("FIND_CONVERGENCE"))
+    assert [f["kind"] for f in conv.findings] == ["convergence"]
+    assert conv.stopped_reason == "scope_exhausted"
+
+    gaps = run_operator(session, ws, sp("FIND_GAPS"))
+    assert [f["subject"] for f in gaps.findings] == ["cold"]
+
+    rep = gaps.report()
+    assert rep["usage"]["evidence_retrieved"] == 2
+    assert rep["usage"]["model_calls"] == 0
+    assert rep["stopped_reason"] == "scope_exhausted"

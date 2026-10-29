@@ -9,6 +9,14 @@ from ai_observatory.research.hypotheses import (
     novelty_label,
     set_hypothesis_status,
 )
+from ai_observatory.research.operators import (
+    OPERATORS,
+    STOP_REASONS,
+    OperatorError,
+    OperatorRun,
+    OperatorSpec,
+    run_operator,
+)
 
 __all__ = [
     "HYPOTHESIS_STATUSES",
@@ -18,4 +26,10 @@ __all__ = [
     "create_hypothesis",
     "novelty_label",
     "set_hypothesis_status",
+    "OPERATORS",
+    "STOP_REASONS",
+    "OperatorError",
+    "OperatorRun",
+    "OperatorSpec",
+    "run_operator",
 ]
