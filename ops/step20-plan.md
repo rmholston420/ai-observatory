@@ -66,9 +66,9 @@ color-only status, responsive, loading + partial-failure states).
 - [ ] Inc 2 — frontend shell + Overview + Claims + Evidence inspector
       (§24.2 full field list) + Review queue (§24.3 incl. approve/reject
       with principal). View libs + components + vitest.
-- [ ] Inc 3 — remaining views: Sources, Documents, Entities, Encyclopedia,
+- [x] Inc 3 — remaining views: Sources, Documents, Entities, Encyclopedia,
       Research, Experiments, Agent context, Operations, Settings + bilingual
-      inspector (translation alignment view).
+      inspector (translation alignment view). All 13 §24.1 views live in the shell.
 - [ ] Inc 4 — accessibility (keyboard nav, no color-only status, loading and
       partial-failure states asserted in tests) + security tests (gate
       denies on the new endpoints: missing/invalid/no-scope token,

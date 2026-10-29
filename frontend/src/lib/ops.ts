@@ -249,6 +249,287 @@ export const ReviewDecisionSchema = z.object({
 
 export type ReviewDecision = z.infer<typeof ReviewDecisionSchema>
 
+// ------------------------------------------------------------------- sources
+
+export const SourcePolicySchema = z.object({
+  collection_allowed: z.boolean(),
+  retention_allowed: z.boolean(),
+  export_allowed: z.boolean(),
+  rate_policy: z.unknown(),
+  review_notes: z.string().nullable(),
+})
+
+export const SourceSchema = z.object({
+  id: uuid,
+  connector_type: z.string(),
+  endpoint: z.string().nullable(),
+  publisher: z.string().nullable(),
+  enabled: z.boolean(),
+  schedule: z.string().nullable(),
+  document_count: z.number(),
+  cursor: z.unknown(),
+  last_success_at: iso,
+  coverage_status: z.string(),
+  policy: SourcePolicySchema.nullable(),
+})
+
+export type Source = z.infer<typeof SourceSchema>
+
+export const SourceListSchema = z.object({ sources: z.array(SourceSchema) })
+export type SourceList = z.infer<typeof SourceListSchema>
+
+// ----------------------------------------------------------------- documents
+
+export const ParseRunSchema = z.object({
+  id: uuid,
+  parser: z.string(),
+  status: z.string(),
+  error: z.string().nullable(),
+  block_count: z.number(),
+  started_at: iso,
+  finished_at: iso,
+})
+
+export const DocumentVersionSchema = z.object({
+  id: uuid,
+  raw_digest: z.string(),
+  normalized_digest: z.string(),
+  source_published_at: iso,
+  source_modified_at: iso,
+  rights_policy: z.unknown(),
+  parse_runs: z.array(ParseRunSchema),
+})
+
+export const DocumentSchema = z.object({
+  id: uuid,
+  stable_key: z.string(),
+  title: z.string().nullable(),
+  source_id: uuid,
+  canonical_identifiers: z.unknown(),
+  versions: z.array(DocumentVersionSchema),
+  created_at: iso,
+})
+
+export type Document = z.infer<typeof DocumentSchema>
+
+export const DocumentListSchema = z.object({ documents: z.array(DocumentSchema) })
+export type DocumentList = z.infer<typeof DocumentListSchema>
+
+// ------------------------------------------------------------------ entities
+
+export const EntityNameSchema = z.object({
+  name: z.string(),
+  preferred: z.boolean(),
+  language: z.string().nullable(),
+  script: z.string().nullable(),
+  observed_source: z.string().nullable(),
+})
+
+export const EntityRelationshipSchema = z.object({
+  direction: z.enum(['out', 'in']),
+  other_entity: uuid,
+  edge_type: z.string(),
+  applicability: z.unknown(),
+  valid_from: iso,
+  valid_to: iso,
+})
+
+export const EntitySchema = z.object({
+  id: uuid,
+  entity_type: z.string(),
+  names: z.array(EntityNameSchema),
+  relationships: z.array(EntityRelationshipSchema),
+  created_at: iso,
+})
+
+export type Entity = z.infer<typeof EntitySchema>
+
+export const EntityListSchema = z.object({ entities: z.array(EntitySchema) })
+export type EntityList = z.infer<typeof EntityListSchema>
+
+// ------------------------------------------------------------ encyclopedia
+
+export const TopicPageVersionInfoSchema = z.object({
+  id: uuid,
+  revision: z.number(),
+  supporting_claims: z.record(z.string(), z.unknown()),
+  freshness: z.string().nullable(),
+  created_at: iso,
+})
+
+export const TopicPageNoteSchema = z.object({
+  id: uuid,
+  note: z.string(),
+  created_at: iso,
+  updated_at: iso,
+})
+
+export const TopicPageSchema = z.object({
+  id: uuid,
+  title: z.string(),
+  versions: z.array(TopicPageVersionInfoSchema),
+  notes: z.array(TopicPageNoteSchema),
+  created_at: iso,
+})
+
+export type TopicPage = z.infer<typeof TopicPageSchema>
+
+export const EncyclopediaSchema = z.object({ pages: z.array(TopicPageSchema) })
+export type Encyclopedia = z.infer<typeof EncyclopediaSchema>
+
+// ----------------------------------------------------------------- research
+
+export const ResearchQuestionSchema = z.object({
+  id: uuid,
+  question: z.string(),
+  motivation: z.string().nullable(),
+  status: z.string(),
+  created_at: iso,
+})
+
+export const ResearchHypothesisSchema = z.object({
+  id: uuid,
+  title: z.string(),
+  observation: z.string(),
+  falsification_test: z.string(),
+  status: z.string(),
+  novelty_label: z.string(),
+  closest_known_prior_art: z.string().nullable(),
+  proposer: z.unknown(),
+  created_at: iso,
+})
+
+export type ResearchQuestion = z.infer<typeof ResearchQuestionSchema>
+export type ResearchHypothesis = z.infer<typeof ResearchHypothesisSchema>
+
+export const ResearchSchema = z.object({
+  questions: z.array(ResearchQuestionSchema),
+  hypotheses: z.array(ResearchHypothesisSchema),
+})
+export type Research = z.infer<typeof ResearchSchema>
+
+// ------------------------------------------------------------ experiments
+
+export const ExperimentProposalSchema = z.object({
+  id: uuid,
+  title: z.string(),
+  baseline: z.unknown(),
+  intervention: z.unknown(),
+  workload: z.unknown(),
+  metrics: z.unknown(),
+  decision_rule: z.unknown(),
+  status: z.string(),
+  approval_reference: z.unknown(),
+  code_revision: z.string().nullable(),
+  created_at: iso,
+})
+
+export const ExperimentRunSchema = z.object({
+  id: uuid,
+  proposal_id: uuid,
+  outcome: z.unknown(),
+  metrics_results: z.unknown(),
+  wall_clock_s: z.number().nullable(),
+  notes: z.string().nullable(),
+  imported_at: iso,
+})
+
+export type ExperimentProposal = z.infer<typeof ExperimentProposalSchema>
+export type ExperimentRun = z.infer<typeof ExperimentRunSchema>
+
+export const ExperimentsSchema = z.object({
+  proposals: z.array(ExperimentProposalSchema),
+  runs: z.array(ExperimentRunSchema),
+})
+export type Experiments = z.infer<typeof ExperimentsSchema>
+
+// ------------------------------------------------------------ agent context
+
+export const ContextPacketSchema = z.object({
+  id: uuid,
+  request: z.unknown(),
+  token_accounting: z.unknown(),
+  warnings: z.unknown(),
+  contradiction_count: z.number(),
+  evidence_count: z.number(),
+  created_at: iso,
+})
+
+export type ContextPacket = z.infer<typeof ContextPacketSchema>
+
+export const AgentContextSchema = z.object({ packets: z.array(ContextPacketSchema) })
+export type AgentContext = z.infer<typeof AgentContextSchema>
+
+// ---------------------------------------------------------------- operations
+
+export const JobAttemptSchema = z.object({
+  attempt: z.number(),
+  outcome: z.string(),
+  error: z.string().nullable(),
+  started_at: iso,
+  finished_at: iso,
+})
+
+export const JobSchema = z.object({
+  id: uuid,
+  kind: z.string(),
+  status: z.string(),
+  attempts: z.string(),
+  last_error: z.string().nullable(),
+  lease_owner: uuid.nullable(),
+  finished_at: iso,
+  created_at: iso,
+  attempts_detail: z.array(JobAttemptSchema),
+})
+
+export const ScheduleSchema = z.object({
+  id: uuid,
+  name: z.string(),
+  cron: z.string(),
+  job_kind: z.string(),
+  enabled: z.boolean(),
+  next_run_at: iso,
+  last_run_at: iso,
+})
+
+export const ModelCallSchema = z.object({
+  id: uuid,
+  prompt_version: z.string().nullable(),
+  tokens_in: z.number(),
+  tokens_out: z.number(),
+  latency_ms: z.number().nullable(),
+  error: z.string().nullable(),
+  created_at: iso,
+})
+
+export type Job = z.infer<typeof JobSchema>
+export type Schedule = z.infer<typeof ScheduleSchema>
+export type ModelCall = z.infer<typeof ModelCallSchema>
+
+export const OperationsSchema = z.object({
+  jobs: z.array(JobSchema),
+  schedules: z.array(ScheduleSchema),
+  model_calls: z.array(ModelCallSchema),
+})
+export type Operations = z.infer<typeof OperationsSchema>
+
+// ------------------------------------------------------------------ settings
+
+export const ModelProfileSchema = z.object({
+  id: uuid,
+  kind: z.string(),
+  name: z.string(),
+  base_url: z.string(),
+  model: z.string(),
+  dimensions: z.number().nullable(),
+  active: z.boolean(),
+})
+
+export type ModelProfile = z.infer<typeof ModelProfileSchema>
+
+export const SettingsSchema = z.object({ model_profiles: z.array(ModelProfileSchema) })
+export type Settings = z.infer<typeof SettingsSchema>
+
 // -------------------------------------------------------------------- fetching
 
 export type OpsResult<T> =
@@ -385,4 +666,62 @@ export async function decideChangeSet(
     return { kind: 'down', reason: 'schema mismatch' }
   }
   return { kind: 'ok', data: parsed.data }
+}
+
+export function fetchSources(workspaceId: string, token: string): Promise<OpsResult<SourceList>> {
+  return opsGet(workspaceId, '/sources', SourceListSchema, token)
+}
+
+export function fetchDocuments(
+  workspaceId: string,
+  token: string,
+  limit = 100,
+): Promise<OpsResult<DocumentList>> {
+  return opsGet(workspaceId, `/documents?limit=${limit}`, DocumentListSchema, token)
+}
+
+export function fetchEntities(
+  workspaceId: string,
+  token: string,
+  limit = 100,
+): Promise<OpsResult<EntityList>> {
+  return opsGet(workspaceId, `/entities?limit=${limit}`, EntityListSchema, token)
+}
+
+export function fetchEncyclopedia(
+  workspaceId: string,
+  token: string,
+): Promise<OpsResult<Encyclopedia>> {
+  return opsGet(workspaceId, '/encyclopedia', EncyclopediaSchema, token)
+}
+
+export function fetchResearch(workspaceId: string, token: string): Promise<OpsResult<Research>> {
+  return opsGet(workspaceId, '/research', ResearchSchema, token)
+}
+
+export function fetchExperiments(
+  workspaceId: string,
+  token: string,
+): Promise<OpsResult<Experiments>> {
+  return opsGet(workspaceId, '/experiments', ExperimentsSchema, token)
+}
+
+export function fetchAgentContext(
+  workspaceId: string,
+  token: string,
+  limit = 50,
+): Promise<OpsResult<AgentContext>> {
+  return opsGet(workspaceId, `/agent-context?limit=${limit}`, AgentContextSchema, token)
+}
+
+export function fetchOperations(
+  workspaceId: string,
+  token: string,
+  limit = 100,
+): Promise<OpsResult<Operations>> {
+  return opsGet(workspaceId, `/operations?limit=${limit}`, OperationsSchema, token)
+}
+
+export function fetchSettings(workspaceId: string, token: string): Promise<OpsResult<Settings>> {
+  return opsGet(workspaceId, '/settings', SettingsSchema, token)
 }

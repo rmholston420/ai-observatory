@@ -3,8 +3,30 @@ import OverviewView from './OverviewView'
 import ClaimsView from './ClaimsView'
 import EvidenceView from './EvidenceView'
 import ReviewView from './ReviewView'
+import SourcesView from './SourcesView'
+import DocumentsView from './DocumentsView'
+import EntitiesView from './EntitiesView'
+import EncyclopediaView from './EncyclopediaView'
+import ResearchView from './ResearchView'
+import ExperimentsView from './ExperimentsView'
+import AgentContextView from './AgentContextView'
+import OperationsView from './OperationsView'
+import SettingsView from './SettingsView'
 
-export type ViewId = 'overview' | 'claims' | 'evidence' | 'review'
+export type ViewId =
+  | 'overview'
+  | 'sources'
+  | 'documents'
+  | 'claims'
+  | 'evidence'
+  | 'entities'
+  | 'encyclopedia'
+  | 'review'
+  | 'research'
+  | 'experiments'
+  | 'agent-context'
+  | 'operations'
+  | 'settings'
 
 export interface NavItem {
   id: ViewId
@@ -12,11 +34,21 @@ export interface NavItem {
   description: string
 }
 
+/** All 13 views required by §24.1, in spec order. */
 export const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', description: 'Backlog, coverage, failures' },
+  { id: 'sources', label: 'Sources', description: 'Policies, cursors, coverage' },
+  { id: 'documents', label: 'Documents', description: 'Versions, parse runs' },
   { id: 'claims', label: 'Claims', description: 'Assertions, evidence, status' },
   { id: 'evidence', label: 'Evidence inspector', description: 'Block, translation, claims' },
+  { id: 'entities', label: 'Entities', description: 'Names, relationships' },
+  { id: 'encyclopedia', label: 'Encyclopedia', description: 'Pages, versions, notes' },
   { id: 'review', label: 'Review queue', description: 'Proposals: approve / reject' },
+  { id: 'research', label: 'Research', description: 'Questions, hypotheses' },
+  { id: 'experiments', label: 'Experiments', description: 'Proposals, imported runs' },
+  { id: 'agent-context', label: 'Agent context', description: 'Packets, token accounting' },
+  { id: 'operations', label: 'Operations', description: 'Jobs, schedules, model calls' },
+  { id: 'settings', label: 'Settings', description: 'Model profiles, limits' },
 ]
 
 /**
@@ -195,11 +227,29 @@ export function ViewHost({
   switch (active) {
     case 'overview':
       return <OverviewView workspaceId={workspaceId} token={token} />
+    case 'sources':
+      return <SourcesView workspaceId={workspaceId} token={token} />
+    case 'documents':
+      return <DocumentsView workspaceId={workspaceId} token={token} />
     case 'claims':
       return <ClaimsView workspaceId={workspaceId} token={token} />
     case 'evidence':
       return <EvidenceView workspaceId={workspaceId} token={token} />
+    case 'entities':
+      return <EntitiesView workspaceId={workspaceId} token={token} />
+    case 'encyclopedia':
+      return <EncyclopediaView workspaceId={workspaceId} token={token} />
     case 'review':
       return <ReviewView workspaceId={workspaceId} token={token} />
+    case 'research':
+      return <ResearchView workspaceId={workspaceId} token={token} />
+    case 'experiments':
+      return <ExperimentsView workspaceId={workspaceId} token={token} />
+    case 'agent-context':
+      return <AgentContextView workspaceId={workspaceId} token={token} />
+    case 'operations':
+      return <OperationsView workspaceId={workspaceId} token={token} />
+    case 'settings':
+      return <SettingsView workspaceId={workspaceId} token={token} />
   }
 }

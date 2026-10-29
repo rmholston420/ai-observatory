@@ -5,6 +5,15 @@ import {
   fetchEvidenceInspector,
   fetchReviewQueue,
   decideChangeSet,
+  fetchSources,
+  fetchDocuments,
+  fetchEntities,
+  fetchEncyclopedia,
+  fetchResearch,
+  fetchExperiments,
+  fetchAgentContext,
+  fetchOperations,
+  fetchSettings,
   ClaimSchema,
 } from './ops'
 
@@ -236,5 +245,267 @@ describe('decideChangeSet', () => {
     mockFetch({ detail: 'claims:mutate required' }, false, 403)
     const result = await decideChangeSet('ws-1', 'cs-1', 'accepted', null, 'tok')
     expect(result.kind).toBe('auth_denied')
+  })
+})
+
+// ------------------------------------------------------------------- inc 3
+
+describe('inc 3 fetchers', () => {
+  it('fetchSources returns the source list', async () => {
+    mockFetch({
+      sources: [
+        {
+          id: 's-1',
+          connector_type: 'rss',
+          endpoint: null,
+          publisher: 'acme',
+          enabled: true,
+          schedule: 'daily',
+          document_count: 5,
+          cursor: { last_seen: '2026-10-29' },
+          last_success_at: null,
+          coverage_status: 'covered',
+          policy: null,
+        },
+      ],
+    })
+    const result = await fetchSources('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.sources[0]?.coverage_status).toBe('covered')
+  })
+
+  it('fetchDocuments returns versions with parse runs', async () => {
+    mockFetch({
+      documents: [
+        {
+          id: 'd-1',
+          stable_key: 'sk-1',
+          title: 'doc',
+          source_id: 's-1',
+          canonical_identifiers: {},
+          versions: [
+            {
+              id: 'v-1',
+              raw_digest: 'r1',
+              normalized_digest: 'n1',
+              source_published_at: null,
+              source_modified_at: null,
+              rights_policy: null,
+              parse_runs: [
+                {
+                  id: 'r-1',
+                  parser: 'md:1',
+                  status: 'completed',
+                  error: null,
+                  block_count: 12,
+                  started_at: null,
+                  finished_at: null,
+                },
+              ],
+            },
+          ],
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchDocuments('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.documents[0]?.versions[0]?.parse_runs[0]?.block_count).toBe(12)
+  })
+
+  it('fetchEntities returns names and relationships', async () => {
+    mockFetch({
+      entities: [
+        {
+          id: 'e-1',
+          entity_type: 'organization',
+          names: [{ name: 'Acme', preferred: true, language: 'en', script: 'latn', observed_source: null }],
+          relationships: [
+            {
+              direction: 'out',
+              other_entity: 'e-2',
+              edge_type: 'publishes',
+              applicability: {},
+              valid_from: null,
+              valid_to: null,
+            },
+          ],
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchEntities('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.entities[0]?.names[0]?.name).toBe('Acme')
+  })
+
+  it('fetchEncyclopedia returns pages with notes', async () => {
+    mockFetch({
+      pages: [
+        {
+          id: 'p-1',
+          title: 'Topic',
+          versions: [
+            { id: 'pv-1', revision: 1, supporting_claims: { c1: 'supports' }, freshness: 'fresh', created_at: null },
+          ],
+          notes: [{ id: 'n-1', note: 'human note', created_at: null, updated_at: null }],
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchEncyclopedia('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.pages[0]?.notes[0]?.note).toBe('human note')
+  })
+
+  it('fetchResearch returns questions and hypotheses', async () => {
+    mockFetch({
+      questions: [
+        { id: 'q-1', question: 'why?', motivation: null, status: 'open', created_at: null },
+      ],
+      hypotheses: [
+        {
+          id: 'h-1',
+          title: 'H1',
+          observation: 'obs',
+          falsification_test: 'FT',
+          status: 'active',
+          novelty_label: 'NOVELTY_UNKNOWN',
+          closest_known_prior_art: null,
+          proposer: null,
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchResearch('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.hypotheses[0]?.falsification_test).toBe('FT')
+  })
+
+  it('fetchExperiments returns proposals and runs', async () => {
+    mockFetch({
+      proposals: [
+        {
+          id: 'xp-1',
+          title: 'X1',
+          baseline: {},
+          intervention: {},
+          workload: {},
+          metrics: [],
+          decision_rule: {},
+          status: 'proposed',
+          approval_reference: null,
+          code_revision: null,
+          created_at: null,
+        },
+      ],
+      runs: [
+        {
+          id: 'xr-1',
+          proposal_id: 'xp-1',
+          outcome: 'improved',
+          metrics_results: {},
+          wall_clock_s: 12,
+          notes: null,
+          imported_at: null,
+        },
+      ],
+    })
+    const result = await fetchExperiments('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.runs[0]?.wall_clock_s).toBe(12)
+  })
+
+  it('fetchAgentContext returns packets', async () => {
+    mockFetch({
+      packets: [
+        {
+          id: 'cp-1',
+          request: {},
+          token_accounting: {},
+          warnings: [],
+          contradiction_count: 0,
+          evidence_count: 3,
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchAgentContext('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.packets[0]?.evidence_count).toBe(3)
+  })
+
+  it('fetchOperations returns jobs, schedules, model calls', async () => {
+    mockFetch({
+      jobs: [
+        {
+          id: 'j-1',
+          kind: 'ingest',
+          status: 'failed',
+          attempts: '3/3',
+          last_error: 'boom',
+          lease_owner: null,
+          finished_at: null,
+          created_at: null,
+          attempts_detail: [
+            { attempt: 1, outcome: 'failed', error: 'boom', started_at: null, finished_at: null },
+          ],
+        },
+      ],
+      schedules: [
+        {
+          id: 'sc-1',
+          name: 'daily',
+          cron: '0 3 * * *',
+          job_kind: 'ingest',
+          enabled: true,
+          next_run_at: null,
+          last_run_at: null,
+        },
+      ],
+      model_calls: [
+        {
+          id: 'mc-1',
+          prompt_version: 'v1',
+          tokens_in: 100,
+          tokens_out: 50,
+          latency_ms: 10,
+          error: null,
+          created_at: null,
+        },
+      ],
+    })
+    const result = await fetchOperations('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.jobs[0]?.last_error).toBe('boom')
+    expect(result.data.schedules[0]?.cron).toBe('0 3 * * *')
+  })
+
+  it('fetchSettings returns model profiles without secrets', async () => {
+    mockFetch({
+      model_profiles: [
+        {
+          id: 'mp-1',
+          kind: 'llm',
+          name: 'primary',
+          base_url: 'http://127.0.0.1:8090/v1',
+          model: 'qwen3.8-27b-code',
+          dimensions: null,
+          active: true,
+        },
+      ],
+    })
+    const result = await fetchSettings('ws-1', 'tok')
+    expect(result.kind).toBe('ok')
+    if (result.kind !== 'ok') return
+    expect(result.data.model_profiles[0]?.model).toBe('qwen3.8-27b-code')
   })
 })
