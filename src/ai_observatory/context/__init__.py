@@ -6,7 +6,9 @@ counts labeled, uncertainty never trimmed to fit facts).
 
 Inc 2: the pure packet assembly core — §18.4 fact items shaped from pinned
 assertions and the builder that budgets sections and degrades to
-INSUFFICIENT_EVIDENCE instead of fabricating.
+INSUFFICIENT_EVIDENCE instead of fabricating — plus the DB-backed service
+(``build_context`` / ``get_packet``) that pins a snapshot, admits candidates
+under the intent policy, and persists the reproducibility manifest.
 """
 
 from ai_observatory.context.budgeting import (
@@ -34,11 +36,20 @@ from ai_observatory.context.profiles import (
     profile_revision,
     update_profile,
 )
+from ai_observatory.context.service import (
+    ContextRequest,
+    ContextRequestError,
+    build_context,
+    get_packet,
+    parse_context_request,
+)
 
 __all__ = [
     "INTENTS",
     "INSUFFICIENT_EVIDENCE",
     "BudgetPlan",
+    "ContextRequest",
+    "ContextRequestError",
     "IntentPolicy",
     "ProfileError",
     "ProfileRevision",
@@ -46,12 +57,15 @@ __all__ = [
     "accounting",
     "admits",
     "assemble_packet",
+    "build_context",
     "count_text",
     "create_profile",
     "fits",
+    "get_packet",
     "get_profile",
     "list_profiles",
     "make_plan",
+    "parse_context_request",
     "policy_for",
     "profile_content",
     "profile_revision",
