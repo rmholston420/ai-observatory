@@ -8,7 +8,7 @@ NPM ?= npm
 # container `ao_pg` over the Docker bridge. Override with AIO_DATABASE_URL.
 AIO_DATABASE_URL ?= postgresql+psycopg://ao:ao_build_pw_2026@172.17.0.1:8402/ai_observatory
 
-.PHONY: help bootstrap lint typecheck test-unit test-frontend check test-db migrate migrate-down clean
+.PHONY: help bootstrap lint typecheck test-unit test-frontend check test-db migrate migrate-down backup restore-test clean
 
 help:
 	@echo "Targets:"
@@ -54,6 +54,21 @@ test-frontend:
 	cd frontend && $(NPM) test
 
 check: lint typecheck test-unit
+
+backup:
+	@AIO_DATABASE_URL="$$(python3 ops/db_url.py)"; \
+	ts=$$(date +%Y%m%d-%H%M%S); \
+	dst="var/backups/aio-$$ts"; \
+	AIO_DATABASE_URL="$$AIO_DATABASE_URL" $(UV) run ao backup create --dest "$$dst"; \
+	echo "backup written to $$dst"
+
+restore-test:
+	@test -n "$$AIO_BACKUP_MANIFEST" || { echo "set AIO_BACKUP_MANIFEST=<path>/manifest.json"; exit 2; }; \
+	AIO_DATABASE_URL="$$(python3 ops/db_url.py)"; \
+	AIO_DATABASE_URL="$$AIO_DATABASE_URL" $(UV) run ao backup restore \
+		--manifest "$$AIO_BACKUP_MANIFEST" \
+		--server "$$AIO_DATABASE_URL" \
+		--db aio_restore_test
 
 clean:
 	rm -rf frontend/dist frontend/coverage .mypy_cache

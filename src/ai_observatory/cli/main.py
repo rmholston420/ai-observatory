@@ -10,6 +10,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Annotated
 
 import typer
 from alembic.config import Config as AlembicConfig
@@ -401,6 +402,169 @@ context_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(context_app, name="context")
+
+
+# --- backup / restore / retention (spec §27, Step 21) ---------------------
+
+backup_app = typer.Typer(
+    help="Backup, restore, and retention (spec §27).",
+    add_completion=False,
+)
+app.add_typer(backup_app, name="backup")
+
+
+@backup_app.command()
+def create(
+    dest: Annotated[Path, typer.Option("--dest", "-d", help="Directory to write the backup into.")],
+) -> None:
+    """Take a coordinated backup: pause schedules, pg_dump + artifacts, manifest."""
+    from ai_observatory.backup.service import create_backup as _create
+    from ai_observatory.backup.service import resume_schedules
+
+    settings = get_settings()
+    if not settings.storage.database_url:
+        typer.echo("error: AIO_DATABASE_URL is not set", err=True)
+        raise typer.Exit(code=2)
+    engine, session = _jobs_session()
+    try:
+        result = _create(
+            dest_dir=dest,
+            session=session,
+            artifact_root=settings.storage.artifact_root.resolve(),
+            database_url=settings.storage.database_url,
+        )
+    finally:
+        session.close()
+        engine.dispose()
+
+    # Resume collection now that the manifest is on disk.
+    engine2, session2 = _jobs_session()
+    try:
+        resume_schedules(session2, result.paused_schedule_ids)
+    finally:
+        session2.close()
+        engine2.dispose()
+
+    _print_json(
+        {
+            "dest_dir": str(result.dest_dir),
+            "manifest": str(result.manifest_path),
+            "manifest_sha256": result.manifest.get("manifest_sha256"),
+            "row_counts": result.manifest.get("row_counts"),
+            "artifact_files": len(result.manifest.get("artifacts", {})),
+            "paused_then_resumed": len(result.paused_schedule_ids),
+        }
+    )
+
+
+@backup_app.command()
+def restore(
+    manifest: Annotated[Path, typer.Option("--manifest", "-m", help="Path to manifest.json.")],
+    server: str = typer.Option(..., "--server", help="Postgres admin URL (host:port/db)."),
+    db: str = typer.Option("aio_restore", "--db", help="Clean throwaway database name."),
+    verify: bool = typer.Option(True, "--verify/--no-verify", help="Run the restore drill."),
+) -> None:
+    """Restore the backup into a clean DB; with --verify, run the §27.6 drill."""
+    from sqlalchemy import create_engine
+
+    from ai_observatory.backup.restore import restore_backup, run_restore_drill
+    from ai_observatory.backup.service import load_manifest
+
+    artifacts_dir, _ = restore_backup(manifest, server, db)
+    manifest_data = load_manifest(manifest)
+
+    # Open the restored DB (reuse the server URL, swap the database).
+    import urllib.parse
+
+    parts = urllib.parse.urlsplit(server)
+    restored_url = parts._replace(path=f"/{db}").geturl()
+    restored = create_engine(restored_url, pool_pre_ping=True)
+    sf = make_session_factory(restored)
+    session = sf()
+    try:
+        report = run_restore_drill(session, manifest_data)
+    finally:
+        session.close()
+        restored.dispose()
+
+    _print_json(
+        {
+            "db": db,
+            "ok": report.ok,
+            "checks": report.checks,
+            "errors": report.errors,
+            "details": report.details,
+            "artifacts_dir": str(artifacts_dir),
+        }
+    )
+    if verify and not report.ok:
+        raise typer.Exit(code=1)
+
+
+@backup_app.command()
+def gc(
+    workspace: str = typer.Option(..., "--workspace", "-w", help="Workspace id (uuid)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Report only; do not delete."),
+) -> None:
+    """Retention: drop the oldest snapshot revisions past the keep window."""
+    import uuid as _uuid
+
+    from sqlalchemy import delete, func, select
+
+    from ai_observatory.db.models import PublicationRevisionModel
+
+    try:
+        ws_id = _uuid.UUID(workspace)
+    except ValueError:
+        typer.echo(f"error: workspace is not a uuid: {workspace}", err=True)
+        raise typer.Exit(code=2) from None
+
+    engine, session = _jobs_session()
+    try:
+        revs = PublicationRevisionModel
+        total = int(
+            session.scalar(select(func.count()).select_from(revs).where(revs.workspace_id == ws_id))
+            or 0
+        )
+        if total <= 5:
+            _print_json(
+                {
+                    "workspace": workspace,
+                    "revisions": total,
+                    "deleted": 0,
+                    "note": "keep>=5, nothing to gc",
+                }
+            )
+            return
+        # Keep the latest 5; delete the rest (oldest first).
+        keep = session.scalars(
+            select(PublicationRevisionModel.revision)
+            .where(PublicationRevisionModel.workspace_id == ws_id)
+            .order_by(PublicationRevisionModel.revision.desc())
+            .limit(5)
+        ).all()
+        to_delete = total - len(keep)
+        stmt = delete(PublicationRevisionModel).where(
+            PublicationRevisionModel.workspace_id == ws_id,
+            PublicationRevisionModel.revision.not_in(keep),
+        )
+        if dry_run:
+            session.rollback()
+        else:
+            session.execute(stmt)
+            session.commit()
+        _print_json(
+            {
+                "workspace": workspace,
+                "revisions": total,
+                "kept": len(keep),
+                "deleted": 0 if dry_run else to_delete,
+                "dry_run": dry_run,
+            }
+        )
+    finally:
+        session.close()
+        engine.dispose()
 
 
 @context_app.command("build")
