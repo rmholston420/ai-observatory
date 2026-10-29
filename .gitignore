@@ -17,6 +17,9 @@ frontend/dist/
 frontend/coverage/
 *.tsbuildinfo
 var/
+# artifact bytestores must never live at repo root (live-test fixture bug,
+# fixed to tmp_path in test_retrieval_live.py) — guard against recurrence
+/[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
 .mypy_cache/
 .pytest_cache/
 .venv/
