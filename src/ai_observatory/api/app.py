@@ -24,6 +24,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ai_observatory import __version__
+from ai_observatory.api.ops import create_ops_router
 from ai_observatory.auth.evidence_gate import EvidenceGate
 from ai_observatory.auth.service import AuthError
 from ai_observatory.config import get_settings
@@ -285,6 +286,8 @@ def create_app() -> FastAPI:
             "routed_to": result.routed_to,
             "ref_id": str(result.ref_id),
         }
+
+    app.include_router(create_ops_router())
 
     return app
 
