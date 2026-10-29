@@ -139,3 +139,64 @@ def test_pinned_snapshot_roundtrip(live_env) -> None:
         assert heading in mbody
     assert jbody["snapshot"]["publication_revision"] == 1
     assert "engine" in mbody
+
+
+def test_feedback_live_does_not_rewrite_published(live_env) -> None:
+    """Inc 4 live acceptance (§18.9): feedback on a live packet proposes, never rewrites.
+
+    Build a packet against the live pinned snapshot, then submit a
+    correction + an experiment result tied to that packet. Assert the
+    correction lands as a ``proposed`` change set with ZERO materializable
+    entries and the packet's published snapshot is untouched — the whole
+    §18.9 contract, exercised against Postgres + the real ledger.
+    """
+    from sqlalchemy import select
+
+    from ai_observatory.context.feedback import submit_feedback
+    from ai_observatory.db.models import ChangeSetModel
+
+    db_session, _records, ws, _prov = live_env
+    _publish(db_session, ws, subject="engine")
+    packet = build_context(
+        db_session,
+        ws,
+        {"profile_name": "live-profile", "intent": "EXPLORE", "token_budget": 4000},
+    )
+    db_session.commit()
+    rev_before = packet.snapshot["publication_revision"]
+
+    res = submit_feedback(
+        db_session,
+        workspace=ws,
+        feedback_type="correction",
+        packet_id=packet.id,
+        payload={"proposed_statement": "engine sustains 99 rpm", "rationale": "live test"},
+    )
+    assert res.routed_to == "change_set"
+    exp = submit_feedback(
+        db_session,
+        workspace=ws,
+        feedback_type="experiment_result",
+        packet_id=packet.id,
+        payload={"metric": "tok/s", "value": 130, "unit": "tok/s"},
+    )
+    assert exp.routed_to == "benchmark_observation"
+    db_session.commit()
+
+    cs = db_session.get(ChangeSetModel, res.ref_id)
+    assert cs is not None
+    assert cs.approval_state == "proposed"
+    assert cs.proposed_changes == []  # feedback proposes, it never materializes
+    assert cs.validation["packet_id"] == str(packet.id)
+
+    # The published snapshot is untouched by the feedback (no new revision).
+    reloaded = get_packet(db_session, ws, packet.id)
+    assert reloaded.snapshot["publication_revision"] == rev_before
+    # No accidental publication from the feedback path.
+    pubs = db_session.scalar(
+        select(ChangeSetModel).where(
+            ChangeSetModel.workspace_id == ws.id,
+            ChangeSetModel.approval_state == "accepted",
+        )
+    )
+    assert pubs is None

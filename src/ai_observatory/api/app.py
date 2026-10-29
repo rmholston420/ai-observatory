@@ -28,6 +28,7 @@ from ai_observatory.auth.evidence_gate import EvidenceGate
 from ai_observatory.auth.service import AuthError
 from ai_observatory.config import get_settings
 from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
+from ai_observatory.context.feedback import FeedbackError, submit_feedback
 from ai_observatory.context.service import ContextRequestError, build_context, get_packet
 from ai_observatory.db import Records
 from ai_observatory.db.engine import (
@@ -226,6 +227,64 @@ def create_app() -> FastAPI:
         if fmt != "json":
             raise HTTPException(status_code=422, detail="fmt must be json or markdown")
         return JSONResponse(content=packet_to_json(**fields))
+
+    @app.post("/v1/contexts/feedback", tags=["context"])
+    def submit_context_feedback(
+        body: dict[str, Any] = Body(...),  # noqa: B008
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        """Submit agent feedback on a context packet (§18.9, §19.1).
+        Evidence-gated like build. The body carries ``workspace_id``,
+        ``feedback_type`` (correction | missing_source |
+        failed_applicability | experiment_result | usefulness), an optional
+        ``packet_id`` (the packet the feedback reacts to) and a
+        ``payload`` per type. Feedback NEVER rewrites a published claim:
+        correction / failed_applicability become ``proposed`` change sets,
+        experiment_result becomes a benchmark observation, the rest are
+        audited. 422 for unknown types or incomplete payloads.
+        """
+        raw_token = _extract_bearer(authorization)
+        with _db_session() as (_engine, session):
+            workspace_id = _parse_workspace_id(body)
+            workspace = session.get(WorkspaceModel, workspace_id)
+            if workspace is None:
+                raise HTTPException(status_code=404, detail="workspace not found")
+
+            gate = EvidenceGate(session)
+            try:
+                identity = gate.authorize(raw_token, workspace_id, "evidence.search")
+            except AuthError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
+            feedback_type = body.get("feedback_type")
+            packet_id_raw = body.get("packet_id")
+            packet_id: uuid.UUID | None = None
+            if packet_id_raw is not None:
+                try:
+                    packet_id = uuid.UUID(str(packet_id_raw))
+                except ValueError:
+                    raise HTTPException(
+                        status_code=422, detail="packet_id must be a UUID"
+                    ) from None
+
+            try:
+                result = submit_feedback(
+                    session,
+                    workspace=workspace,
+                    feedback_type=str(feedback_type),
+                    actor_id=identity.principal_id,
+                    packet_id=packet_id,
+                    assertion_id=body.get("assertion_id"),
+                    payload=body.get("payload") or {},
+                )
+            except FeedbackError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        return {
+            "feedback_type": result.feedback_type,
+            "routed_to": result.routed_to,
+            "ref_id": str(result.ref_id),
+        }
 
     return app
 

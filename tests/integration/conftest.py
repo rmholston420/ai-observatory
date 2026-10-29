@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import uuid
 
 import pytest
 from sqlalchemy import select
@@ -97,26 +98,32 @@ def cleanup(db_session: Session):
     """Tracks the workspaces a test creates and deletes them (with children)."""
 
     class _NS:
-        workspaces: list[WorkspaceModel] = []
+        workspace_ids: list[uuid.UUID] = []
 
         def add_workspace(self, ws: WorkspaceModel) -> None:
-            self.workspaces.append(ws)
+            # Capture the id now, while ``ws`` is attached and loaded: at
+            # teardown the instance may be expired/detached (the last
+            # committed object often isn't the workspace), and reading
+            # ``ws.id`` then triggers a disallowed attribute refresh. The
+            # captured id works for uncommitted instances too (the row
+            # simply won't exist, so the deletes are no-ops).
+            self.workspace_ids.append(ws.id)
 
     ns = _NS()
     yield ns
     db_session.rollback()
-    for ws in ns.workspaces:
+    for ws_id in ns.workspace_ids:
         # Children that key off workspace_id are RESTRICT, so delete them
         # explicitly; location/policy rows key off their parent and are
         # removed via subquery (or would CASCADE). Artifacts are kept:
         # content-addressed and possibly shared across tests.
-        source_ids = select(SourceModel.id).where(SourceModel.workspace_id == ws.id)
-        doc_ids = select(DocumentModel.id).where(DocumentModel.workspace_id == ws.id)
-        claim_ids = select(ClaimModel.id).where(ClaimModel.workspace_id == ws.id)
+        source_ids = select(SourceModel.id).where(SourceModel.workspace_id == ws_id)
+        doc_ids = select(DocumentModel.id).where(DocumentModel.workspace_id == ws_id)
+        claim_ids = select(ClaimModel.id).where(ClaimModel.workspace_id == ws_id)
         assertion_ids = select(ClaimAssertionModel.id).where(
-            ClaimAssertionModel.workspace_id == ws.id
+            ClaimAssertionModel.workspace_id == ws_id
         )
-        principal_ids = select(PrincipalModel.id).where(PrincipalModel.workspace_id == ws.id)
+        principal_ids = select(PrincipalModel.id).where(PrincipalModel.workspace_id == ws_id)
         db_session.query(DocumentLocationModel).filter(
             DocumentLocationModel.document_id.in_(doc_ids)
         ).delete(synchronize_session=False)
@@ -127,62 +134,62 @@ def cleanup(db_session: Session):
         # Step 11 inc 2: benchmark observations + contradiction proposals key
         # off the workspace / assertions; delete them before the assertions go.
         db_session.query(BenchmarkObservationModel).filter(
-            BenchmarkObservationModel.workspace_id == ws.id
+            BenchmarkObservationModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(ContradictionProposalModel).filter(
-            ContradictionProposalModel.workspace_id == ws.id
+            ContradictionProposalModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         # Claim ledger extraction (Step 11 inc 3): change_sets are
         # workspace-keyed; delete before the workspace goes away.
-        db_session.query(ChangeSetModel).filter(ChangeSetModel.workspace_id == ws.id).delete(
+        db_session.query(ChangeSetModel).filter(ChangeSetModel.workspace_id == ws_id).delete(
             synchronize_session=False
         )
         # Step 12: publication / temporal rows are workspace-keyed
         # (publication_revisions, revocations, invalidation_events);
         # context_packets too. Delete before the workspace goes away.
         db_session.query(PublicationRevisionModel).filter(
-            PublicationRevisionModel.workspace_id == ws.id
+            PublicationRevisionModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
-        db_session.query(RevocationModel).filter(RevocationModel.workspace_id == ws.id).delete(
+        db_session.query(RevocationModel).filter(RevocationModel.workspace_id == ws_id).delete(
             synchronize_session=False
         )
         db_session.query(InvalidationEventModel).filter(
-            InvalidationEventModel.workspace_id == ws.id
+            InvalidationEventModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(ContextPacketModel).filter(
-            ContextPacketModel.workspace_id == ws.id
+            ContextPacketModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         # Step 15 inc 1: project profiles are workspace-keyed (RESTRICT).
         # Delete before the workspace goes away.
         db_session.query(ProjectProfileModel).filter(
-            ProjectProfileModel.workspace_id == ws.id
+            ProjectProfileModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         # Step 13: entity + taxonomy spine is workspace-keyed (RESTRICT on
         # the workspace). Delete workspace-keyed rows explicitly; names and
         # assignments CASCADE off their parents.
-        entity_ids = select(EntityModel.id).where(EntityModel.workspace_id == ws.id)
+        entity_ids = select(EntityModel.id).where(EntityModel.workspace_id == ws_id)
         concept_ids = select(TaxonomyConceptModel.id).where(
-            TaxonomyConceptModel.workspace_id == ws.id
+            TaxonomyConceptModel.workspace_id == ws_id
         )
         db_session.query(EntityResolutionProposalModel).filter(
-            EntityResolutionProposalModel.workspace_id == ws.id
+            EntityResolutionProposalModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(EntityRelationshipModel).filter(
-            EntityRelationshipModel.workspace_id == ws.id
+            EntityRelationshipModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(TaxonomyChangeProposalModel).filter(
-            TaxonomyChangeProposalModel.workspace_id == ws.id
+            TaxonomyChangeProposalModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(TaxonomyAssignmentModel).filter(
             TaxonomyAssignmentModel.concept_id.in_(concept_ids)
         ).delete(synchronize_session=False)
         db_session.query(TaxonomyConceptModel).filter(
-            TaxonomyConceptModel.workspace_id == ws.id
+            TaxonomyConceptModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(EntityNameModel).filter(EntityNameModel.entity_id.in_(entity_ids)).delete(
             synchronize_session=False
         )
-        db_session.query(EntityModel).filter(EntityModel.workspace_id == ws.id).delete(
+        db_session.query(EntityModel).filter(EntityModel.workspace_id == ws_id).delete(
             synchronize_session=False
         )
         db_session.query(ClaimEvidenceModel).filter(
@@ -194,7 +201,7 @@ def cleanup(db_session: Session):
         # Auth (Step 03): audit rows reference principals/tokens by id, tokens
         # reference principals; remove them before the principals/workspace.
         db_session.query(AuditEventModel).filter(
-            (AuditEventModel.workspace_id == ws.id) | AuditEventModel.actor_id.in_(principal_ids)
+            (AuditEventModel.workspace_id == ws_id) | AuditEventModel.actor_id.in_(principal_ids)
         ).delete(synchronize_session=False)
         db_session.query(PrincipalTokenModel).filter(
             PrincipalTokenModel.principal_id.in_(principal_ids)
@@ -203,9 +210,9 @@ def cleanup(db_session: Session):
         # workspace (SET NULL); job_attempts cascade off jobs. Delete the
         # effect rows, then attempts, then jobs before the workspace goes away
         # (its id is what ties them to this test's namespace).
-        ws_job_ids = select(JobModel.id).where(JobModel.workspace_id == ws.id)
+        ws_job_ids = select(JobModel.id).where(JobModel.workspace_id == ws_id)
         db_session.query(PublishedEffectModel).filter(
-            (PublishedEffectModel.workspace_id == ws.id)
+            (PublishedEffectModel.workspace_id == ws_id)
             | PublishedEffectModel.job_id.in_(ws_job_ids)
         ).delete(synchronize_session=False)
         db_session.query(JobAttemptModel).filter(JobAttemptModel.job_id.in_(ws_job_ids)).delete(
@@ -221,14 +228,14 @@ def cleanup(db_session: Session):
         # parse runs RESTRICT off document versions — delete both before the
         # versions go away (the ORM delete above does not cascade).
         version_ids = select(DocumentVersionModel.id).where(
-            DocumentVersionModel.workspace_id == ws.id
+            DocumentVersionModel.workspace_id == ws_id
         )
         # Translation spine (Step 09 inc 3): translated_blocks RESTRICT off
         # content_blocks, alignments/findings/translated_blocks CASCADE off
         # translation_runs. Delete the run-keyed children, then the runs,
         # BEFORE the content blocks go away (translated_blocks references
         # them).
-        run_ids = select(TranslationRunModel.id).where(TranslationRunModel.workspace_id == ws.id)
+        run_ids = select(TranslationRunModel.id).where(TranslationRunModel.workspace_id == ws_id)
         for model in (
             TranslationAlignmentModel,
             TranslationFindingModel,
@@ -258,15 +265,15 @@ def cleanup(db_session: Session):
         # event_cluster_members key off origin groups — remove both here.
         link_ids = select(OriginLinkModel.id).where(
             OriginLinkModel.origin_group_id.in_(
-                select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws.id)
+                select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws_id)
             )
         )
         db_session.query(NearDuplicateCandidateModel).filter(
-            NearDuplicateCandidateModel.workspace_id == ws.id
+            NearDuplicateCandidateModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         db_session.query(EventClusterMemberModel).filter(
             EventClusterMemberModel.cluster_id.in_(
-                select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws.id)
+                select(OriginGroupModel.id).where(OriginGroupModel.workspace_id == ws_id)
             )
         ).delete(synchronize_session=False)
         db_session.query(OriginEvidenceModel).filter(
@@ -275,11 +282,11 @@ def cleanup(db_session: Session):
         db_session.query(OriginLinkModel).filter(OriginLinkModel.id.in_(link_ids)).delete(
             synchronize_session=False
         )
-        db_session.query(OriginGroupModel).filter(OriginGroupModel.workspace_id == ws.id).delete(
+        db_session.query(OriginGroupModel).filter(OriginGroupModel.workspace_id == ws_id).delete(
             synchronize_session=False
         )
         db_session.query(ExternalIdentityModel).filter(
-            ExternalIdentityModel.workspace_id == ws.id
+            ExternalIdentityModel.workspace_id == ws_id
         ).delete(synchronize_session=False)
         for model in (
             DocumentVersionModel,
@@ -291,10 +298,10 @@ def cleanup(db_session: Session):
             # row delete (the chain is dropped row-by-row).
             GlossaryEntryModel,
         ):
-            db_session.query(model).filter(model.workspace_id == ws.id).delete(
+            db_session.query(model).filter(model.workspace_id == ws_id).delete(
                 synchronize_session=False
             )
-        db_session.query(WorkspaceModel).filter(WorkspaceModel.id == ws.id).delete(
+        db_session.query(WorkspaceModel).filter(WorkspaceModel.id == ws_id).delete(
             synchronize_session=False
         )
     db_session.commit()

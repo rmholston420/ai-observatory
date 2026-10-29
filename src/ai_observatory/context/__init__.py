@@ -25,6 +25,11 @@ from ai_observatory.context.export import (
     packet_to_json,
     packet_to_markdown,
 )
+from ai_observatory.context.feedback import (
+    FEEDBACK_TYPES,
+    FeedbackError,
+    submit_feedback,
+)
 from ai_observatory.context.intents import INTENTS, IntentPolicy, admits, policy_for
 from ai_observatory.context.packet import (
     INSUFFICIENT_EVIDENCE,
@@ -51,10 +56,12 @@ from ai_observatory.context.service import (
 
 __all__ = [
     "INTENTS",
+    "FEEDBACK_TYPES",
     "INSUFFICIENT_EVIDENCE",
     "BudgetPlan",
     "ContextRequest",
     "ContextRequestError",
+    "FeedbackError",
     "IntentPolicy",
     "ProfileError",
     "ProfileRevision",
@@ -79,5 +86,6 @@ __all__ = [
     "profile_revision",
     "select_facts",
     "shape_claim_fact",
+    "submit_feedback",
     "update_profile",
 ]

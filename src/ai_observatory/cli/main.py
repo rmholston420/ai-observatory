@@ -506,6 +506,93 @@ def context_show(
         engine.dispose()
 
 
+@context_app.command("feedback")
+def context_feedback(
+    workspace: str = typer.Option(..., "--workspace", "-w", help="Workspace id (uuid)."),
+    feedback_type: str = typer.Option(
+        ...,
+        "--type",
+        "-t",
+        help="correction/missing_source/failed_applicability/experiment_result/usefulness.",
+    ),
+    packet: str | None = typer.Option(
+        None, "--packet", help="Packet id this feedback reacts to (uuid). Optional."
+    ),
+    assertion: str | None = typer.Option(
+        None, "--assertion", help="Assertion id (required for failed_applicability)."
+    ),
+    payload: str = typer.Option(
+        "{}", "--payload", "-p", help="JSON object: per-type payload, e.g. '{\"rating\": 4}'. "
+    ),
+) -> None:
+    """Submit agent feedback on a packet (§18.9); print where it was routed.
+
+    Feedback never rewrites a published claim: corrections / failed
+    applicability become proposed change sets, experiment results become
+    benchmark observations, the rest are audited. Operator-surfaced feedback
+    carries no agent principal (``actor_id=None``).
+    """
+    import json as _json
+    import uuid as _uuid
+
+    from ai_observatory.context.feedback import FEEDBACK_TYPES, FeedbackError, submit_feedback
+    from ai_observatory.db.models import WorkspaceModel
+
+    try:
+        ws_id = _uuid.UUID(workspace)
+    except ValueError:
+        typer.echo(f"error: workspace is not a uuid: {workspace}", err=True)
+        raise typer.Exit(code=2) from None
+    try:
+        packet_id = _uuid.UUID(packet) if packet else None
+        assertion_id = _uuid.UUID(assertion) if assertion else None
+        payload_obj = _json.loads(payload)
+        if not isinstance(payload_obj, dict):
+            raise ValueError
+    except ValueError:
+        typer.echo(
+            "error: --payload must be a JSON object; --packet/--assertion must be uuids", err=True
+        )
+        raise typer.Exit(code=2) from None
+
+    if feedback_type not in FEEDBACK_TYPES:
+        typer.echo(f"error: unknown feedback type {feedback_type!r}", err=True)
+        typer.echo(f"  expected one of: {sorted(FEEDBACK_TYPES)}", err=True)
+        raise typer.Exit(code=2)
+
+    engine, session = _jobs_session()
+    try:
+        workspace_model = session.get(WorkspaceModel, ws_id)
+        if workspace_model is None:
+            typer.echo(f"error: workspace not found: {ws_id}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            result = submit_feedback(
+                session,
+                workspace=workspace_model,
+                feedback_type=feedback_type,
+                actor_id=None,
+                packet_id=packet_id,
+                assertion_id=assertion_id,
+                payload=payload_obj,
+            )
+            session.commit()
+        except FeedbackError as exc:
+            session.rollback()
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        _print_json(
+            {
+                "feedback_type": result.feedback_type,
+                "routed_to": result.routed_to,
+                "ref_id": str(result.ref_id),
+            }
+        )
+    finally:
+        session.close()
+        engine.dispose()
+
+
 if __name__ == "__main__":
     sys.exit(app())
 
