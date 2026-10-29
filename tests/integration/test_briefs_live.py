@@ -1,4 +1,4 @@
-"""Live (Postgres) tests for Step 18 inc 1+2: daily brief (spec §21.1) and weekly synthesis (spec §21.2).
+"""Live (Postgres) tests for Step 18 inc 1-3: daily brief (21.1), weekly (21.2), approval.
 
 Exercises the brief builder on the production engine: JSONB window /
 source_manifest round-trips, status-event windowing, coverage_report
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -194,3 +194,51 @@ def test_weekly_failure_not_no_news_on_postgres(env):
     digest = build_weekly_report(session, workspace=ws, now=NOW)
     assert "NOT 'no news'" in digest.content
     assert "collection FAILED" in digest.content
+
+
+def test_approval_and_dispatch_on_postgres(env, tmp_path):
+    from ai_observatory.briefs import (
+        BriefError,
+        FileSink,
+        approve_brief,
+        dispatch_approved_briefs,
+        reject_brief,
+    )
+    from ai_observatory.db.models import DigestModel
+
+    records, session, ws, _src = env
+    held = build_daily_brief(session, workspace=ws, now=NOW, requires_approval=True)
+    auto = build_daily_brief(session, workspace=ws, now=NOW + timedelta(minutes=5))
+    assert held.status == "pending_approval"
+    assert auto.status == "approved"
+
+    # dispatch delivers only the auto-approved one
+    sink = FileSink(tmp_path / "outbox")
+    result = dispatch_approved_briefs(session, sink, workspace_id=ws.id)
+    assert result["delivered"] == [auto.id]
+    assert (
+        session.scalar(select(DigestModel).where(DigestModel.id == auto.id)).status == "delivered"
+    )
+    assert (
+        session.scalar(select(DigestModel).where(DigestModel.id == held.id)).status
+        == "pending_approval"
+    )
+
+    # approve, then it dispatches on the next pass
+    approve_brief(session, held.id)
+    result2 = dispatch_approved_briefs(session, sink, workspace_id=ws.id)
+    assert result2["delivered"] == [held.id]
+    assert (
+        session.scalar(select(DigestModel).where(DigestModel.id == held.id)).status == "delivered"
+    )
+
+    # rejection is terminal on real PG
+    third = build_daily_brief(
+        session, workspace=ws, now=NOW + timedelta(minutes=10), requires_approval=True
+    )
+    reject_brief(session, third.id, reason="live operator hold")
+    with pytest.raises(BriefError):
+        approve_brief(session, third.id)
+    assert (
+        session.scalar(select(DigestModel).where(DigestModel.id == third.id)).status == "rejected"
+    )

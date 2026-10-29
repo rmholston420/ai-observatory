@@ -70,9 +70,7 @@ _IMPACT_STATUSES = frozenset(
 )
 
 
-def _concept_labels(
-    session: Session, *, workspace: WorkspaceModel
-) -> dict[uuid.UUID, str]:
+def _concept_labels(session: Session, *, workspace: WorkspaceModel) -> dict[uuid.UUID, str]:
     """concept id → label for the workspace's concepts."""
     return {
         c.id: c.label
@@ -82,9 +80,7 @@ def _concept_labels(
     }
 
 
-def _claim_concepts(
-    session: Session, *, workspace: WorkspaceModel
-) -> dict[uuid.UUID, list[str]]:
+def _claim_concepts(session: Session, *, workspace: WorkspaceModel) -> dict[uuid.UUID, list[str]]:
     """claim id → labels of the concepts it is assigned to."""
     labels = _concept_labels(session, workspace=workspace)
     out: dict[uuid.UUID, list[str]] = {}
@@ -148,9 +144,7 @@ def build_weekly_report(
 
     claim_ids = set(events)
     concepts_by_claim = _claim_concepts(session, workspace=workspace)
-    contradicted = _contradicted_in_window(
-        session, workspace_id=workspace.id, start=start, end=now
-    )
+    contradicted = _contradicted_in_window(session, workspace_id=workspace.id, start=start, end=now)
 
     items: dict[str, list[dict[str, Any]]] = {s: [] for s in WEEKLY_SECTIONS}
 
@@ -255,12 +249,14 @@ def _render(
             lines.append("- (none)")
         for it in sec_items:
             if sec == "themes":
-                lines.append(
-                    f"- {it['text']} — {int(it['claim_count'])} claims this window"
-                )
+                lines.append(f"- {it['text']} — {int(it['claim_count'])} claims this window")
                 continue
             claim_ref = f"[claim:{str(it['claim_id']).replace('-', '')[:8]}]"
-            concepts = f" (topics: {', '.join(str(c) for c in it['concepts'])})" if it.get("concepts") else ""
+            concepts = (
+                f" (topics: {', '.join(str(c) for c in it['concepts'])})"
+                if it.get("concepts")
+                else ""
+            )
             if sec == "gaps":
                 suffix = f" — {it['gap']}"
             elif sec == "contradictions" and it.get("disputed_at") is not None:

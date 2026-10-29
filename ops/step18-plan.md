@@ -73,10 +73,13 @@ Spec: §21 (Recurring intelligence) + Step 18 tasks/acceptance (BUILD_SPEC.md:31
       category routing, evidence links, collection health honesty, topic
       filter. Offline + live tests (acceptance #1 + #2 + #3).
 - [x] Inc 2 — `briefs/weekly.py`: 8 §21.2 sections, deterministic. 16 offline + 2 live PG tests.
-- [ ] Inc 3 — `briefs/notify.py`: NotificationSink + FileSink + approval gate
-      (`approve_brief`/`reject_brief`), dispatch only on approved. Offline +
-      live tests. Status row update.
+- [x] Inc 3 — `briefs/notify.py`: NotificationSink protocol + FileSink + approval gate
+      (`approve_brief`/`reject_brief`), `dispatch_approved_briefs` delivers only
+      `approved` digests, marks `delivered`, failing sink keeps retryable. 11 offline
+      + 1 live PG test. STATUS closed.
 
 ## Gate / test status (updated per increment)
-- [ ] final: gate green (GATE_EXIT=0) + all 3 acceptance criteria verified
-  offline + live PG.
+- [x] final: gate green (GATE_EXIT=0) + all 3 acceptance criteria verified
+  offline + live PG (acceptance #1 test_categories_and_status_labels +
+  test_latest_event_wins; #2 test_empty_window_with_failure_is_not_no_news /
+  test_failure_not_no_news_on_postgres; #3 test_actionable_items_link_evidence).

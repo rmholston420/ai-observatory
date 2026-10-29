@@ -13,20 +13,20 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from tests.db_helpers import make_sqlite_engine
 
 from ai_observatory.briefs import build_weekly_report
 from ai_observatory.claims import add_assertion, create_claim, record_evidence, record_status
 from ai_observatory.db import Records
 from ai_observatory.db.models import (
     ConnectorStateModel,
+    ContentBlockModel,
     DocumentModel,
     DocumentVersionModel,
     ParseRunModel,
-    ContentBlockModel,
     TranslationRunModel,
 )
 from ai_observatory.entities.taxonomy import assign, create_concept
-from tests.db_helpers import make_sqlite_engine
 
 _TEXT = "The fixture engine sustained its stated throughput."
 NOW = datetime(2026, 10, 29, 12, 0, 0, tzinfo=UTC)
@@ -180,9 +180,7 @@ def test_contradictions(env):
     assert f"claim:{disputed.id.hex[:8]}" in sec
     assert "disputed at" in sec
     # a disputed claim is also an important development and stale assumption
-    assert f"claim:{disputed.id.hex[:8]}" in _section(
-        digest.content, "Important developments"
-    )
+    assert f"claim:{disputed.id.hex[:8]}" in _section(digest.content, "Important developments")
     assert f"claim:{disputed.id.hex[:8]}" in _section(
         digest.content, "Stale assumptions affecting projects"
     )
@@ -233,9 +231,7 @@ def test_experiment_shortlist(env):
     sec = _section(digest.content, "Experiment shortlist")
     assert f"claim:{tested.id.hex[:8]}" in sec
     # an independently supported claim is also important
-    assert f"claim:{tested.id.hex[:8]}" in _section(
-        digest.content, "Important developments"
-    )
+    assert f"claim:{tested.id.hex[:8]}" in _section(digest.content, "Important developments")
 
 
 def test_stale_assumptions(env):
@@ -259,9 +255,7 @@ def test_coverage_and_translation_warnings(env):
     records, session, ws, source = env
     session.add(ConnectorStateModel(source_id=source.id, coverage_status="error"))
     session.add(
-        TranslationRunModel(
-            workspace_id=ws.id, input_blocks=[], provider="local", status="failed"
-        )
+        TranslationRunModel(workspace_id=ws.id, input_blocks=[], provider="local", status="failed")
     )
     session.flush()
     _claim(env, status="REPORTED")
