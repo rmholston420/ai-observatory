@@ -1181,6 +1181,34 @@ class TopicPageVersionModel(Base):
     )
 
 
+class TopicPageNoteModel(Base):
+    """Human-authored note on a topic page section (spec §20.3).
+
+    Notes are the ONLY human content on a page; generated versions never
+    embed note text (separation by construction — regeneration cannot
+    overwrite a note). ``id`` is stable across edits.
+    """
+
+    __tablename__ = "topic_page_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    topic_page_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("topic_pages.id", ondelete="CASCADE"), nullable=False
+    )
+    section: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (Index("ix_topic_page_notes_page_section", "topic_page_id", "section"),)
+
+
 class DigestModel(Base):
     __tablename__ = "digests"
 
