@@ -196,7 +196,8 @@ def test_latest_event_wins(env):
     """A claim reported then reproduced within the window is ACT (latest)."""
     records, session, ws, source = env
     claim = _claim(env, "REPORTED", when=NOW - timedelta(hours=5))
-    record_status(session, claim=claim, status="LOCALLY_REPRODUCED")
+    event = record_status(session, claim=claim, status="LOCALLY_REPRODUCED")
+    event.created_at = NOW - timedelta(hours=1)  # deterministic; latest event wins
     digest = build_daily_brief(session, workspace=ws, now=NOW)
     assert f"claim:{claim.id.hex[:8]}" in digest.content
     act_section = digest.content.split("## ACT")[1].split("## TEST")[0]

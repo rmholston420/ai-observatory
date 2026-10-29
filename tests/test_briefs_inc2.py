@@ -98,8 +98,11 @@ def _claim(env, *, status="REPORTED", evidence=True, when=None, subject="engine"
         block = _version(records, session, ws, source)
         record_evidence(session, assertion=assertion, block=block, span=_TEXT[:40])
     event = record_status(session, claim=claim, status=status)
-    if when is not None:
-        event.created_at = when
+    # Deterministic: record_status stamps wall-clock by default, which drifts
+    # outside the NOW-anchored brief window as real time passes.
+    if when is None:
+        when = NOW - timedelta(hours=2)
+    event.created_at = when
     return claim
 
 

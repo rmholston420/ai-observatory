@@ -69,11 +69,24 @@ color-only status, responsive, loading + partial-failure states).
 - [x] Inc 3 — remaining views: Sources, Documents, Entities, Encyclopedia,
       Research, Experiments, Agent context, Operations, Settings + bilingual
       inspector (translation alignment view). All 13 §24.1 views live in the shell.
-- [ ] Inc 4 — accessibility (keyboard nav, no color-only status, loading and
+- [x] Inc 4 — accessibility (keyboard nav, no color-only status, loading and
       partial-failure states asserted in tests) + security tests (gate
       denies on the new endpoints: missing/invalid/no-scope token,
       cross-workspace) + gate green + closure.
+      (a11y: OpsShell.test.tsx 6 tests — 13 labelled nav buttons,
+      aria-current, labelled inputs, keyboard activation, token never in
+      visible DOM, role=alert/role=status surfaces. Security: TestOpsSecurity
+      3 tests — cross-workspace token 403, unknown token 401 on all 12 routes,
+      EvidenceGate routes 403 without evidence:read + settings discloses no
+      credentials. Also fixed a pre-existing time-bomb in the briefs fixtures:
+      record_status stamps wall-clock by default, which drifted outside the
+      NOW-anchored brief window once real time crossed 2026-10-29 12:00 UTC.
+      Fixtures now stamp deterministically — unit + live Postgres briefs green.)
 
 ## Gate / test status
-- [ ] final: `make check` GATE_EXIT=0, acceptance criterion verified
-      (operator path covers ingestion/review/diagnosis views end-to-end).
+- [x] final: `make check` GATE_EXIT=0 (mypy 117, ruff, pytest unit + live,
+      vitest 43/43 across 5 files, eslint). Acceptance: all 13 §24.1 views live
+      in the keyboard-operable shell — ingestion (Sources/Documents/Operations),
+      review (Claims/Review queue/Evidence inspector/Translation-adjacent
+      entity+encyclopedia), diagnosis (Operations jobs+parse runs/Agent
+      context/Settings). No SQL needed for the normal operator path.

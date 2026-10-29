@@ -100,7 +100,8 @@ def _claim_with_evidence(session, records, workspace, source, status):
     )
     block = _version(records, session, workspace, source)
     record_evidence(session, assertion=assertion, block=block, span=TEXT[:40])
-    record_status(session, claim=claim, status=status)
+    event = record_status(session, claim=claim, status=status)
+    event.created_at = NOW - timedelta(hours=2)  # deterministic; keep inside the brief window
     return claim
 
 

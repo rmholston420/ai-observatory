@@ -493,3 +493,84 @@ class TestOpsReviewQueueList:
         assert body["taxonomy_change"] == []
         assert body["entity_resolution"] == []
         assert body["contradiction"] == []
+
+
+class TestOpsSecurity:
+    """Step 20 inc 4: cross-workspace isolation + scope boundaries.
+
+    The auth service already proves single-workspace auth (401 unknown,
+    403 wrong scope); these cases prove the WORKSPACE boundary and that
+    non-evidence routes never disclose evidence even with a strong token.
+    """
+
+    def test_cross_workspace_token_is_403(self, client, db: Session) -> None:
+        ws_a = WorkspaceModel(name="ws-a")
+        db.add(ws_a)
+        db.flush()
+        ws_b = WorkspaceModel(name="ws-b")
+        db.add(ws_b)
+        db.flush()
+        principal = PrincipalModel(workspace_id=ws_a.id, kind="coding_agent", display_name="agent")
+        db.add(principal)
+        db.flush()
+        raw = mint_token(db, principal, ["evidence:read", "claims:mutate"]).raw
+        db.commit()
+        # Token valid for ws-a, used against ws-b: exists but not for THIS workspace.
+        resp = client.get(
+            _PREFIX.format(ws=ws_b.id) + "/overview",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+        assert resp.status_code == 403
+        # Same token still works for its own workspace.
+        resp = client.get(
+            _PREFIX.format(ws=ws_a.id) + "/overview",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+        assert resp.status_code == 200
+
+    def test_unknown_token_is_401_on_every_route(self, client, db: Session) -> None:
+        ws_id, _ = _seed(db, ["evidence:read"])
+        routes = [
+            "/overview",
+            "/sources",
+            "/documents",
+            "/claims",
+            "/entities",
+            "/encyclopedia",
+            "/review-queue",
+            "/research",
+            "/experiments",
+            "/agent-context",
+            "/operations",
+            "/settings",
+        ]
+        for route in routes:
+            resp = client.get(
+                _PREFIX.format(ws=ws_id) + route,
+                headers={"Authorization": "Bearer not-a-real-token"},
+            )
+            assert resp.status_code == 401, f"{route}: {resp.status_code}"
+
+    def test_gated_routes_require_evidence_read(self, client, db: Session) -> None:
+        # claims:mutate alone (no evidence:read) must be denied on every
+        # route that discloses evidence TEXT (the EvidenceGate routes);
+        # settings is metadata-only and allowed. review-queue is deliberately
+        # ungated: it lists pending IDs for any workspace principal without
+        # disclosing evidence text.
+        ws_id, raw = _seed(db, ["claims:mutate"])
+        gated = ["/claims", "/agent-context"]
+        for route in gated:
+            resp = client.get(
+                _PREFIX.format(ws=ws_id) + route,
+                headers={"Authorization": f"Bearer {raw}"},
+            )
+            assert resp.status_code == 403, f"{route}: {resp.status_code}"
+        resp = client.get(
+            _PREFIX.format(ws=ws_id) + "/settings",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+        assert resp.status_code == 200
+        # Settings disclose base_url/model but never a credential.
+        body = resp.text
+        assert "password" not in body.lower()
+        assert "sk-" not in body

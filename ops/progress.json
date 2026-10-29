@@ -1,9 +1,9 @@
 {
-  "milestone": "step20-inc3",
+  "milestone": "step20-complete",
   "conversation_id": "20261024_205335_1c7c1df0",
   "sandbox_id": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "sandbox_container": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "started_at": "2026-10-28T05:10:39",
   "run_requested": true,
-  "status": "running"
+  "status": "complete"
 }
