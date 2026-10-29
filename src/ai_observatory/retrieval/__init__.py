@@ -11,6 +11,9 @@ Inc 2: §17.1/§17.3 lexical + exact-identifier lanes, pgvector dense lane
 (§17.1 mode 4), RRF fusion (§17.2), and the §17.6 orchestrator with §17.7
 provenance and §17.8 graceful degradation.
 Inc 3: §17.5 HNSW index management + §17.6 approximate-vs-exact baseline.
+Inc 4: optional reranker (§17.6/§17.8 degrade), temporal + applicability
+filters ("absence passes" honesty), bounded relationship traversal, and the
+§17.2 translation/original evidence-identity merge.
 """
 
 from __future__ import annotations
@@ -22,6 +25,12 @@ from ai_observatory.retrieval.embeddings import (
     StubEmbeddingProvider,
     cosine_similarity,
     l2_normalize,
+)
+from ai_observatory.retrieval.filters import (
+    applicability_matches,
+    apply_filters,
+    parse_dt,
+    within_window,
 )
 from ai_observatory.retrieval.fusion import (
     RankedHit,
@@ -42,7 +51,14 @@ from ai_observatory.retrieval.profiles import (
     require_active_profile,
     same_profile,
 )
+from ai_observatory.retrieval.rerank import (
+    FailReranker,
+    LexicalReranker,
+    Reranker,
+    apply_rerank,
+)
 from ai_observatory.retrieval.search import RetrievalResult, hybrid_search
+from ai_observatory.retrieval.traversal import TraversalResult, traverse_relationships
 from ai_observatory.retrieval.vector import (
     HNSW_INDEX_NAME,
     HNSW_MAX_DIMENSIONS,
@@ -86,4 +102,14 @@ __all__ = [
     "exact_baseline",
     "hnsw_index_state",
     "supports_vector",
+    "apply_filters",
+    "applicability_matches",
+    "parse_dt",
+    "within_window",
+    "Reranker",
+    "LexicalReranker",
+    "FailReranker",
+    "apply_rerank",
+    "TraversalResult",
+    "traverse_relationships",
 ]

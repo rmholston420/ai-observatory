@@ -20,7 +20,16 @@ from dataclasses import dataclass
 import pytest
 
 from ai_observatory.db import records as records_mod
-from ai_observatory.db.models import DocumentModel, DocumentVersionModel
+from ai_observatory.db.models import (
+    ClaimAssertionModel,
+    ClaimModel,
+    ContentBlockModel,
+    DocumentModel,
+    DocumentVersionModel,
+    ParseRunModel,
+    TranslatedBlockModel,
+    TranslationRunModel,
+)
 from ai_observatory.retrieval.embeddings import LlamaCppEmbeddingProvider
 from ai_observatory.retrieval.profiles import record_profile
 from ai_observatory.retrieval.search import hybrid_search
@@ -32,8 +41,10 @@ MODEL_ID = "qwen3-embedding-0.6b"
 
 
 @pytest.fixture
-def live_env(db_session):
-    records = records_mod.Records(db_session, uuid.uuid4().hex)
+def live_env(db_session, tmp_path):
+    # Artifact root must be a real directory: passing a bare hex string made
+    # ArtifactStore create junk top-level dirs in the repo root every run.
+    records = records_mod.Records(db_session, tmp_path / "artifacts")
     ws = records.create_workspace(f"step14-inc2-live-{uuid.uuid4().hex[:8]}")
     src = records.create_source(ws, connector_type="local", endpoint="file://f")
     prov = LlamaCppEmbeddingProvider(model=MODEL_ID)
@@ -199,3 +210,132 @@ def test_compare_approximate_vs_exact_report(live_env):
     assert report["approx_ms"] > 0
     assert report["exact_ms"] > 0
     assert report["approx_keys"][0] == report["exact_keys"][0]
+
+
+# --- inc 4: §17.2 collapse, §17.6/§17.8 rerank degrade, applicability ------
+
+
+def _mk_original_block(env, original_text: str) -> ContentBlockModel:
+    """Content block + parse run (original-language text)."""
+    session, records, ws = env.session, env.records, env.ws
+
+    artifact = records.store.put(original_text.encode("utf-8"), media_type="text/plain")
+    doc = DocumentModel(
+        workspace_id=ws.id,
+        source_id=env.src.id,
+        stable_key=f"stable:{uuid.uuid4().hex[:8]}",
+        title="t",
+    )
+    session.add(doc)
+    session.flush()
+    ver = DocumentVersionModel(
+        workspace_id=ws.id,
+        document_id=doc.id,
+        raw_artifact_id=artifact.id,
+        raw_digest=uuid.uuid4().hex,
+    )
+    session.add(ver)
+    session.flush()
+    run = ParseRunModel(
+        workspace_id=ws.id,
+        input_version_id=ver.id,
+        parser_name="t",
+        parser_version="1",
+        config_hash="x" * 64,
+    )
+    session.add(run)
+    session.flush()
+    blk = ContentBlockModel(
+        parse_run_id=run.id, ordinal=0, block_kind="text", original_text=original_text, locator={}
+    )
+    session.add(blk)
+    session.flush()
+    return blk
+
+
+def _mk_translation(env, block_id: object, english_text: str) -> None:
+    session, ws = env.session, env.ws
+    run = TranslationRunModel(workspace_id=ws.id, input_blocks=[], provider="stub", status="done")
+    session.add(run)
+    session.flush()
+    tb = TranslatedBlockModel(
+        translation_run_id=run.id, source_block_id=block_id, english_text=english_text
+    )
+    session.add(tb)
+    session.flush()
+
+
+def test_translation_and_original_collapse_to_one_evidence(live_env):
+    # §17.2: an English query surfaces the original-language evidence once.
+    # The original block contains the English loanword so BOTH views match;
+    # they must collapse to a single hit carrying both texts.
+    blk = _mk_original_block(live_env, "新しい transformer アーキテクチャに関する説明")
+    _mk_translation(live_env, blk.id, "an explanation of the new transformer architecture")
+    live_env.session.commit()
+
+    res = hybrid_search(live_env.session, live_env.ws, "transformer", top_k=10)
+    block_hits = [
+        h
+        for h in res.hits
+        if h.payload.get("evidence_kind")
+        in (
+            "translated_block",
+            "content_block",
+        )
+    ]
+    assert block_hits, "expected at least one block hit for the shared term"
+    # exactly ONE hit for this evidence identity (no translation/original dup)
+    assert len(block_hits) == 1
+    hit = block_hits[0]
+    assert "english" in hit.payload["merged_views"]
+    assert "original" in hit.payload["merged_views"]
+    assert "transformer" in hit.payload["views"]["english"]
+    assert "transformer" in hit.payload["views"]["original"]
+    d = res.as_dict()
+    assert d["provenance"]["hybrid_ran"] in (True, False)
+
+
+def test_failing_reranker_degrades_never_fails(live_env):
+    from ai_observatory.retrieval.rerank import FailReranker
+
+    _mk_original_block(live_env, "quantum error correction codes")
+    live_env.session.commit()
+
+    res = hybrid_search(
+        live_env.session, live_env.ws, "quantum error", reranker=FailReranker(), top_k=10
+    )
+    assert any(w.startswith("rerank-unavailable:") for w in res.degradation_warnings)
+    assert res.reranker is None  # a failed reranker is not claimed to have run
+    # the lookup itself succeeded with its fused order
+    assert res.hits, "degrade keeps the fused results, it never fails the lookup"
+
+
+def test_applicability_filter_live(live_env):
+    session = live_env.session
+    ws = live_env.ws
+    claim = ClaimModel(workspace_id=ws.id, claim_family="performance")
+    session.add(claim)
+    session.flush()
+    assertn = ClaimAssertionModel(
+        workspace_id=ws.id,
+        claim_id=claim.id,
+        subject="latency",
+        predicate="stays low under load",
+        typed_object={"type": "literal", "value": "x"},
+        applicability={"region": "eu"},
+    )
+    session.add(assertn)
+    session.flush()
+    live_env.session.commit()
+
+    kept = hybrid_search(
+        live_env.session, live_env.ws, "latency", applicability={"region": "eu"}, top_k=10
+    )
+    assert any(h.payload.get("evidence_kind") == "claim" for h in kept.hits)
+    assert kept.applied_filters.get("applicability", {}).get("removed", 0) == 0
+
+    dropped = hybrid_search(
+        live_env.session, live_env.ws, "latency", applicability={"region": "us"}, top_k=10
+    )
+    assert not any(h.payload.get("evidence_kind") == "claim" for h in dropped.hits)
+    assert dropped.applied_filters.get("applicability", {}).get("removed", 0) == 1

@@ -85,11 +85,29 @@ def exact_identifier_search(
 
 
 def _block_hits(
-    blocks: list[Any], *, source: str, evidence_kind: str, view: str, text_attr: str
+    blocks: list[Any],
+    *,
+    source: str,
+    evidence_kind: str,
+    view: str,
+    text_attr: str,
+    identity_attr: str | None = None,
 ) -> list[RankedHit]:
+    """Build RankedHits from block rows.
+
+    ``identity_attr`` (inc 4, §17.2): when set, the hit's evidence identity
+    is taken from that block attribute instead of the block's own id. This
+    is how a translated block links to its original content block — both
+    views then share one evidence identity and collapse under dedup instead
+    of dominating each other as duplicates.
+    """
     hits: list[RankedHit] = []
     for pos, blk in enumerate(blocks):
         key = f"block:{blk.id}"
+        # The identity must match the *other* view's identity exactly: an
+        # original content block's identity is its own "block:<id>" key, so a
+        # translation of block X is "block:<X>" too (not the bare UUID).
+        identity = f"block:{getattr(blk, identity_attr)}" if identity_attr else key
         hits.append(
             RankedHit(
                 key=key,
@@ -101,6 +119,7 @@ def _block_hits(
                     "view": view,
                     "text": getattr(blk, text_attr),
                     "evidence_key": key,
+                    "evidence_identity": identity,
                 },
             )
         )
@@ -127,6 +146,11 @@ def english_lexical_search(
         evidence_kind="translated_block",
         view="english",
         text_attr="english_text",
+        # §17.2: the translation is a view of its source content block, so it
+        # shares that block's evidence identity — under dedup, a translation
+        # and its original collapse to one hit instead of dominating each
+        # other as duplicates.
+        identity_attr="source_block_id",
     )
     # Claim assertions whose English statement text matches.
     claim_hits = _claim_hits(session, workspace_id, terms, source="lexical")
@@ -189,6 +213,7 @@ def _claim_hits(
                     "id": str(a.claim_id),
                     "assertion_id": str(a.id),
                     "statement": f"{a.subject} {a.predicate}",
+                    "applicability": a.applicability,
                     "evidence_key": key,
                 },
             )

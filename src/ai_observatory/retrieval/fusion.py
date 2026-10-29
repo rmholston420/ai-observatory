@@ -83,19 +83,31 @@ def dedup_by_evidence_identity(hits: list[RankedHit], *, key_fn: Any = None) -> 
     if key_fn is None:
 
         def _default_key(payload: dict[str, Any]) -> str:
-            return str(payload.get("evidence_key") or payload.get("id") or "")
+            return str(
+                payload.get("evidence_identity")
+                or payload.get("evidence_key")
+                or payload.get("id")
+                or ""
+            )
 
         key_fn = _default_key
 
     survivor: dict[str, RankedHit] = {}
     order: list[str] = []
     merged: dict[str, list[str]] = {}
+    texts: dict[str, dict[str, str]] = {}
     for hit in hits:
         identity = key_fn(hit.payload)
-        view = hit.source
+        # Track views (english/original/entity/...), not lanes: a translation
+        # and its original both arrive from the "lexical" lane but are
+        # distinct views, and §17.2 collapse must record both.
+        view_label = str(hit.payload.get("view") or hit.source)
         merged.setdefault(identity, [])
-        if view not in merged[identity]:
-            merged[identity].append(view)
+        if view_label not in merged[identity]:
+            merged[identity].append(view_label)
+        text = hit.payload.get("text")
+        if isinstance(text, str) and text:
+            texts.setdefault(identity, {})[view_label] = text
         if identity not in survivor:
             survivor[identity] = hit
             order.append(identity)
@@ -103,12 +115,20 @@ def dedup_by_evidence_identity(hits: list[RankedHit], *, key_fn: Any = None) -> 
             prev = survivor[identity]
             if hit.payload.get("fused_score", 0.0) > prev.payload.get("fused_score", 0.0):
                 survivor[identity] = hit
-    return [
-        RankedHit(
-            key=survivor[i].key,
-            source=survivor[i].source,
-            rank=pos,
-            payload={**survivor[i].payload, "merged_views": merged[i]},
+    out: list[RankedHit] = []
+    for pos, i in enumerate(order):
+        payload = dict(survivor[i].payload)
+        payload["merged_views"] = merged[i]
+        # §17.2: a translation and its original are one evidence identity.
+        # Carry both texts forward so the surviving view is not dominated by
+        # the other (the English text is available even if the original block
+        # won the fused-score tie).
+        all_texts = texts.get(i)
+        if all_texts and len(all_texts) > 1:
+            payload["views"] = dict(all_texts)
+            if "english" in all_texts and payload.get("view") != "english":
+                payload["english_text"] = all_texts["english"]
+        out.append(
+            RankedHit(key=survivor[i].key, source=survivor[i].source, rank=pos, payload=payload)
         )
-        for pos, i in enumerate(order)
-    ]
+    return out
