@@ -1168,7 +1168,7 @@ class TopicPageVersionModel(Base):
     content_artifact_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="RESTRICT"), nullable=False
     )
-    supporting_claims: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    supporting_claims: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     freshness: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(

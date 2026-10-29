@@ -8,6 +8,12 @@ Step 17 increments:
 - inc 5: ``export`` (wiki/ tree, §20.5)
 """
 
+from ai_observatory.encyclopedia.citations import (
+    CITATION_ERRORS,
+    CitationError,
+    empty_manifest,
+    validate_citations,
+)
 from ai_observatory.encyclopedia.pages import (
     EncyclopediaError,
     add_human_note,
@@ -17,6 +23,12 @@ from ai_observatory.encyclopedia.pages import (
     list_human_notes,
     page_versions,
     remove_human_note,
+)
+from ai_observatory.encyclopedia.synthesis import (
+    CompiledPage,
+    compile_page,
+    gather_page_claims,
+    publish_page_version,
 )
 from ai_observatory.encyclopedia.templates import (
     NO_EVIDENCE_MARKER,
@@ -28,18 +40,26 @@ from ai_observatory.encyclopedia.templates import (
 )
 
 __all__ = [
+    "CITATION_ERRORS",
+    "CompiledPage",
+    "CitationError",
+    "EncyclopediaError",
     "NO_EVIDENCE_MARKER",
     "PAGE_SECTIONS",
-    "EncyclopediaError",
     "add_human_note",
+    "compile_page",
     "create_page",
+    "empty_manifest",
     "empty_template",
     "edit_human_note",
+    "gather_page_claims",
     "latest_version",
     "list_human_notes",
     "page_versions",
+    "publish_page_version",
     "remove_human_note",
     "render_template",
     "section_anchor",
+    "validate_citations",
     "validate_section_name",
 ]
