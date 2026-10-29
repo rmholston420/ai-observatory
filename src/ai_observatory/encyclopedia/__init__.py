@@ -14,6 +14,7 @@ from ai_observatory.encyclopedia.citations import (
     empty_manifest,
     validate_citations,
 )
+from ai_observatory.encyclopedia.export import ExportReport, export_wiki
 from ai_observatory.encyclopedia.pages import (
     EncyclopediaError,
     add_human_note,
@@ -23,6 +24,12 @@ from ai_observatory.encyclopedia.pages import (
     list_human_notes,
     page_versions,
     remove_human_note,
+)
+from ai_observatory.encyclopedia.refresh import (
+    DEFAULT_REVIEW_INTERVAL,
+    RefreshReport,
+    assess_page,
+    refresh_due_pages,
 )
 from ai_observatory.encyclopedia.synthesis import (
     CompiledPage,
@@ -43,20 +50,26 @@ __all__ = [
     "CITATION_ERRORS",
     "CompiledPage",
     "CitationError",
+    "DEFAULT_REVIEW_INTERVAL",
     "EncyclopediaError",
+    "ExportReport",
     "NO_EVIDENCE_MARKER",
     "PAGE_SECTIONS",
+    "RefreshReport",
     "add_human_note",
+    "assess_page",
     "compile_page",
     "create_page",
     "empty_manifest",
     "empty_template",
     "edit_human_note",
+    "export_wiki",
     "gather_page_claims",
     "latest_version",
     "list_human_notes",
     "page_versions",
     "publish_page_version",
+    "refresh_due_pages",
     "remove_human_note",
     "render_template",
     "section_anchor",

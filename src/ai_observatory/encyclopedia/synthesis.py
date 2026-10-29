@@ -142,7 +142,10 @@ def gather_page_claims(
         )
         if latest is None:
             return []
-        claim_ids = [c["claim_id"] for c in (latest.supporting_claims or {}).get("claims", [])]
+        claim_ids = [
+            uuid.UUID(str(c["claim_id"]))
+            for c in (latest.supporting_claims or {}).get("claims", [])
+        ]
     if not claim_ids:
         return []
     return list(
@@ -423,6 +426,8 @@ def compile_page(
     ]
     manifest["sources"] = sorted(str(s) for s in all_sources)
     manifest["artifacts"] = sorted(str(a) for a in all_artifacts)
+    if concept is not None:
+        manifest["concept_id"] = str(concept.id)
 
     markdown = render_template(sections)
     return CompiledPage(
