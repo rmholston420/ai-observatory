@@ -1301,6 +1301,14 @@ class HypothesisModel(Base):
 
 
 class ExperimentProposalModel(Base):
+    """A proposed experiment (spec §21.6).
+
+    Status lifecycle: ``proposed`` -> ``approved`` (explicit operator
+    action) -> ``running`` (a run is started) -> ``completed`` (an
+    external run result is imported). ``approved`` is the gate:
+    ``start_run`` refuses any proposal that is not ``approved``.
+    """
+
     __tablename__ = "experiment_proposals"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -1313,6 +1321,8 @@ class ExperimentProposalModel(Base):
     metrics: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
     decision_rule: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="proposed")
+    approval_reference: Mapped[str | None] = mapped_column(String(512))
+    code_revision: Mapped[str | None] = mapped_column(String(256))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -1321,6 +1331,20 @@ class ExperimentProposalModel(Base):
 
 
 class ExperimentRunModel(Base):
+    """An executed experiment run (spec §21.6 import contract).
+
+    Runs execute in an approved external sandbox or harness; the
+    knowledge service NEVER executes them. A run row is created when
+    the run starts (external) and the result is imported afterwards
+    with the full contract: approval_reference, code_revision,
+    environment, commands, raw outputs (``outputs``),
+    measurement_method, baseline, failures, interpretation.
+
+    ``outcome`` is NULL until imported, then one of
+    ``positive`` / ``negative`` / ``mixed``. A ``negative`` outcome is
+    first-class evidence, not a failure.
+    """
+
     __tablename__ = "experiment_runs"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -1330,8 +1354,20 @@ class ExperimentRunModel(Base):
         nullable=False,
     )
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    approval_reference: Mapped[str] = mapped_column(String(512), nullable=False, server_default="")
+    code_revision: Mapped[str] = mapped_column(String(256), nullable=False, server_default="")
     environment: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    commands: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     outputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    measurement_method: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    baseline: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    failures: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    interpretation: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    outcome: Mapped[str | None] = mapped_column(String(16))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(

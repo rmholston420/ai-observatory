@@ -151,3 +151,55 @@ def test_operators_on_postgres(env):
     assert rep["usage"]["evidence_retrieved"] == 2
     assert rep["usage"]["model_calls"] == 0
     assert rep["stopped_reason"] == "scope_exhausted"
+
+
+def test_experiment_lifecycle_on_postgres(env):
+    """§21.6 import contract end-to-end on Postgres (acceptance #4)."""
+    from ai_observatory.research.experiments import (
+        ExperimentError,
+        approve_proposal,
+        import_result,
+        propose_experiment,
+        start_run,
+    )
+
+    records, session, ws = env
+    p = propose_experiment(
+        session,
+        workspace=ws,
+        baseline={"p50_ms": 15.0, "p99_ms": 51.2},
+        intervention={"swap": "ring buffer"},
+        metrics=["p50_ms", "p99_ms"],
+        decision_rule="p50 must improve >=10%",
+    )
+    # acceptance #4: no run without approval
+    try:
+        start_run(session, p)
+        raise AssertionError("start_run should have refused an unapproved proposal")
+    except ExperimentError:
+        pass
+
+    approve_proposal(session, p, approval_reference="ops#42", code_revision="abc123")
+    run = start_run(session, p)
+    assert run.approval_reference == "ops#42"
+    assert run.code_revision == "abc123"
+
+    # negative result imported with the full contract (JSONB round-trip)
+    import_result(
+        session,
+        run,
+        environment={"gpu": "rtx5090", "cuda": "12.6"},
+        commands=["python bench.py --rev abc123"],
+        outputs={"p50_ms": 16.8, "p99_ms": 58.0},
+        measurement_method="median of 5 warmup + 50 timed runs",
+        baseline={"p50_ms": 15.0, "p99_ms": 51.2},
+        failures=["p50 regressed 12%"],
+        interpretation="Ring buffer contention dominates; intervention does not help.",
+        outcome="negative",
+    )
+    session.commit()
+    assert run.outcome == "negative"
+    assert p.status == "completed"
+    assert run.outputs == {"p50_ms": 16.8, "p99_ms": 58.0}
+    assert run.failures == ["p50 regressed 12%"]
+    assert run.baseline == {"p50_ms": 15.0, "p99_ms": 51.2}

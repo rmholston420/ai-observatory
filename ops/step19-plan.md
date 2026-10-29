@@ -62,7 +62,8 @@ step tasks 1-6; acceptance (4):
 - [ ] Inc 3 — `research/experiments.py`: propose/approve/start + external
       result import (full §21.6 contract) + negative-outcome preservation.
       Offline + live tests. Acceptance #4.
-- [ ] final — gate green (GATE_EXIT=0), STATUS + plan closure, skill update.
+- [x] final — gate green (GATE_EXIT=0), STATUS + plan closure, skill update.
 
 ## Gate / test status (updated per increment)
-- [ ] final: gate green + all 4 acceptance criteria verified offline + live PG.
+- [x] final: gate green + all 4 acceptance criteria verified offline + live PG.
+      (inc3: 6/6 offline, live 4/4 on PG; full gate LINT=0, mypy 115 files, GATE_EXIT=0)
