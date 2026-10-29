@@ -1210,6 +1210,18 @@ class TopicPageNoteModel(Base):
 
 
 class DigestModel(Base):
+    """A recurring product over a window (spec §7.6).
+
+    Step 18 stores daily briefs (kind ``daily``, ACT/TEST/WATCH/CORRECT,
+    spec §21.1) and weekly syntheses (kind ``weekly``, §21.2) here:
+    ``window`` = {"start", "end"}, ``project_scope`` = optional topic
+    label, ``content`` = rendered Markdown, ``source_manifest`` = the
+    evidence/claim refs backing every actionable item. ``status`` is the
+    operator-approval state (step 18 task 6): ``approved`` (auto-approved
+    when approval is not configured) → ``pending_approval`` →
+    ``delivered`` (sink dispatched) or ``rejected``.
+    """
+
     __tablename__ = "digests"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -1218,6 +1230,8 @@ class DigestModel(Base):
     )
     window: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     project_scope: Mapped[str | None] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="daily")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="approved")
     content: Mapped[str] = mapped_column(Text, nullable=False)
     source_manifest: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(
@@ -1225,6 +1239,8 @@ class DigestModel(Base):
     )
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=SCHEMA_VERSION)
+
+    __table_args__ = (Index("ix_digests_workspace_kind_end", "workspace_id", "kind", "created_at"),)
 
 
 class ResearchQuestionModel(Base):
