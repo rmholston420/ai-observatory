@@ -1262,17 +1262,37 @@ class ResearchQuestionModel(Base):
 
 
 class HypothesisModel(Base):
+    """A research hypothesis (spec §21.5 field list).
+
+    ``falsification_test`` is required non-empty (step 19 acceptance:
+    "Ideas contain falsification tests"). ``prior_art_state`` takes
+    exactly the four §21.5 novelty labels — ``GLOBALLY_NOVEL`` is NOT
+    an allowed value (no automatic global-novelty claim).
+    """
+
     __tablename__ = "hypotheses"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="RESTRICT"), nullable=False
     )
-    proposal: Mapped[str] = mapped_column(Text, nullable=False)
-    evidence: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    observation: Mapped[str] = mapped_column(Text, nullable=False)
+    supporting_evidence: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    mechanism: Mapped[str | None] = mapped_column(Text)
+    project_relevance: Mapped[str | None] = mapped_column(Text)
     assumptions: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    counterevidence: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    closest_known_prior_work: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    prior_art_search_scope: Mapped[str | None] = mapped_column(Text)
+    predicted_outcome: Mapped[str | None] = mapped_column(Text)
+    falsification_test: Mapped[str] = mapped_column(Text, nullable=False)
+    experiment_plan: Mapped[str | None] = mapped_column(Text)
+    decision_rule: Mapped[str | None] = mapped_column(Text)
+    # §21.5 novelty labels; GLOBALLY_NOVEL is deliberately excluded.
     prior_art_state: Mapped[str | None] = mapped_column(String(64))
-    prediction: Mapped[str | None] = mapped_column(Text)
+    # open | testing | supported | falsified | withdrawn
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="open")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
