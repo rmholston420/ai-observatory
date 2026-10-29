@@ -1,4 +1,4 @@
-"""Live (Postgres) tests for Step 18 inc 1: daily brief (spec §21.1).
+"""Live (Postgres) tests for Step 18 inc 1+2: daily brief (spec §21.1) and weekly synthesis (spec §21.2).
 
 Exercises the brief builder on the production engine: JSONB window /
 source_manifest round-trips, status-event windowing, coverage_report
@@ -149,3 +149,48 @@ def test_topic_scope_roundtrip_on_postgres(env):
     digest = build_daily_brief(session, workspace=ws, now=NOW, topic="cooling")
     assert f"claim:{in_claim.id.hex[:8]}" in digest.content
     assert f"claim:{out_claim.id.hex[:8]}" not in digest.content
+
+
+def _weekly_claim(session, records, workspace, source, status):
+    claim = _claim_with_evidence(session, records, workspace, source, status)
+    return claim
+
+
+def test_weekly_report_jsonb_roundtrip_on_postgres(env):
+    from ai_observatory.briefs import build_weekly_report
+    from ai_observatory.entities.taxonomy import assign, create_concept
+
+    records, session, ws, source = env
+    c1 = _weekly_claim(session, records, ws, source, "LOCALLY_REPRODUCED")
+    c2 = _weekly_claim(session, records, ws, source, "DISPUTED")
+    concept = create_concept(session, ws, label="cooling")
+    assign(session, ws, concept, "claim", c1.id)
+    assign(session, ws, concept, "claim", c2.id)
+    digest = build_weekly_report(session, workspace=ws, now=NOW)
+    session.flush()
+
+    # JSONB round-trip on real PG
+    assert digest.kind == "weekly"
+    assert digest.status == "approved"
+    assert isinstance(digest.source_manifest, list)
+    ids = {m["claim_id"] for m in digest.source_manifest}
+    assert str(c1.id) in ids and str(c2.id) in ids
+
+    row = session.scalar(select(DigestModel).where(DigestModel.workspace_id == ws.id).limit(1))
+    assert row is not None
+    assert "## Important developments" in row.content
+    assert "## Contradictions" in row.content
+    assert "## Repeated themes" in row.content
+    # both claims share 'cooling' → theme
+    assert "cooling — 2 claims this window" in row.content
+
+
+def test_weekly_failure_not_no_news_on_postgres(env):
+    from ai_observatory.briefs import build_weekly_report
+
+    records, session, ws, source = env
+    session.add(ConnectorStateModel(source_id=source.id, coverage_status="error"))
+    session.flush()
+    digest = build_weekly_report(session, workspace=ws, now=NOW)
+    assert "NOT 'no news'" in digest.content
+    assert "collection FAILED" in digest.content

@@ -7,8 +7,11 @@ and notification adapters with operator approval (inc 3).
 from __future__ import annotations
 
 from ai_observatory.briefs.daily import DAILY_CATEGORIES, build_daily_brief
+from ai_observatory.briefs.weekly import WEEKLY_SECTIONS, build_weekly_report
 
 __all__ = [
     "DAILY_CATEGORIES",
+    "WEEKLY_SECTIONS",
     "build_daily_brief",
+    "build_weekly_report",
 ]

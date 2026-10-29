@@ -69,11 +69,10 @@ Spec: §21 (Recurring intelligence) + Step 18 tasks/acceptance (BUILD_SPEC.md:31
 
 ## Increments
 
-- [ ] Inc 1 — `briefs/daily.py` + `briefs` table + migration: daily builder,
+- [x] Inc 1 — `briefs/daily.py` on the spec's `digests` table (migration `c39f0003e202` adds `kind`+`status`): daily builder,
       category routing, evidence links, collection health honesty, topic
       filter. Offline + live tests (acceptance #1 + #2 + #3).
-- [ ] Inc 2 — `briefs/weekly.py`: 8 §21.2 sections, deterministic. Offline +
-      live tests.
+- [x] Inc 2 — `briefs/weekly.py`: 8 §21.2 sections, deterministic. 16 offline + 2 live PG tests.
 - [ ] Inc 3 — `briefs/notify.py`: NotificationSink + FileSink + approval gate
       (`approve_brief`/`reject_brief`), dispatch only on approved. Offline +
       live tests. Status row update.
