@@ -27,7 +27,7 @@ from ai_observatory.mcp.identity import (
     require_workspace,
 )
 from ai_observatory.mcp.limits import limit_output
-from ai_observatory.mcp.tools_read import ToolError, _error_result
+from ai_observatory.mcp.tools_read import SessionOrFactory, ToolError, _call_session, _error_result
 
 # Arguments that would promote/mutate beyond proposing — refused pre-write.
 _FORBIDDEN_KEYS = {
@@ -56,13 +56,13 @@ def _forbidden_arg_check(payload: dict[str, Any] | None) -> str | None:
 
 
 def _finish_write(session: Session) -> None:
-    """Commit a write tool's work on a SHARED session.
+    """Commit a write tool's work on a per-call session.
 
-    The MCP server keeps one session alive across tool calls; a write tool
-    that flushed but did not commit would leave the session mid-transaction,
-    and a flush failure would poison every subsequent call with
-    PendingRollbackError. Commit-on-success / rollback-on-error keeps the
-    shared session usable after every call.
+    A write tool that flushed but did not commit would leave the session
+    mid-transaction, and a flush failure would poison every subsequent call
+    with PendingRollbackError. Commit-on-success / rollback-on-error keeps
+    the connection clean; the connection itself is then closed (returned to
+    the pool) by the tool's ``finally``.
     """
     try:
         session.commit()
@@ -74,19 +74,21 @@ def _finish_write(session: Session) -> None:
 def register_proposal_tools(
     server: MCPServer,
     identity: McpIdentity,
-    session: Session,
+    session: SessionOrFactory,
     *,
     limit: int = 20_000,
     artifact_root: Path | str | None = None,
 ) -> None:
     """Attach the 3 proposal tools to an ``MCPServer`` under ``identity``.
 
+    ``session`` may be a ``sessionmaker`` (live server: a fresh
+    ``Session`` per tool call) or a bare ``Session`` (unit tests).
     ``artifact_root`` is required by :class:`Records` for source ingestion;
     the server passes its configured artifact root.
     """
 
-    def _ws(workspace_id: str | None) -> Any:
-        return require_workspace(session, identity, workspace_id)
+    def _ws(sess: Session, workspace_id: str | None) -> Any:
+        return require_workspace(sess, identity, workspace_id)
 
     @server.tool(
         description=(
@@ -105,40 +107,45 @@ def register_proposal_tools(
         workspace_id: str | None = None,
     ) -> dict[str, Any]:
         try:
-            ws = _ws(workspace_id)
-            enforce(identity, "claims:mutate")
-            payload: dict[str, Any] = {
-                "proposed_statement": proposed_statement,
-                "rationale": rationale,
-            }
-            if claim_id:
-                payload["claim_id"] = str(uuid.UUID(claim_id))
-            if assertion_id:
-                payload["assertion_id"] = str(uuid.UUID(assertion_id))
-            if packet_id:
-                payload["packet_id"] = str(uuid.UUID(packet_id))
-            refusal = _forbidden_arg_check(payload)
-            if refusal:
-                return _error_result(refusal)
-            result = submit_feedback(
-                session,
-                workspace=ws,
-                feedback_type="correction",
-                actor_id=identity.principal_id,
-                packet_id=uuid.UUID(packet_id) if packet_id else None,
-                assertion_id=uuid.UUID(assertion_id) if assertion_id else None,
-                payload=payload,
-            )
-            _finish_write(session)
-            return limit_output(
-                {
-                    "routed_to": result.routed_to,
-                    "ref_id": str(result.ref_id) if result.ref_id else None,
-                    "approval_state": "proposed",
-                    "note": "This is a PROPOSAL. A human operator must approve it.",
-                },
-                limit,
-            )
+            sess, close_after = _call_session(session)
+            try:
+                ws = _ws(sess, workspace_id)
+                enforce(identity, "claims:mutate")
+                payload: dict[str, Any] = {
+                    "proposed_statement": proposed_statement,
+                    "rationale": rationale,
+                }
+                if claim_id:
+                    payload["claim_id"] = str(uuid.UUID(claim_id))
+                if assertion_id:
+                    payload["assertion_id"] = str(uuid.UUID(assertion_id))
+                if packet_id:
+                    payload["packet_id"] = str(uuid.UUID(packet_id))
+                refusal = _forbidden_arg_check(payload)
+                if refusal:
+                    return _error_result(refusal)
+                result = submit_feedback(
+                    sess,
+                    workspace=ws,
+                    feedback_type="correction",
+                    actor_id=identity.principal_id,
+                    packet_id=uuid.UUID(packet_id) if packet_id else None,
+                    assertion_id=uuid.UUID(assertion_id) if assertion_id else None,
+                    payload=payload,
+                )
+                _finish_write(sess)
+                return limit_output(
+                    {
+                        "routed_to": result.routed_to,
+                        "ref_id": str(result.ref_id) if result.ref_id else None,
+                        "approval_state": "proposed",
+                        "note": "This is a PROPOSAL. A human operator must approve it.",
+                    },
+                    limit,
+                )
+            finally:
+                if close_after:
+                    sess.close()
         except (ToolError, ScopeRefused, ValueError, FeedbackError, SQLAlchemyError) as exc:
             return _error_result(str(exc))
 
@@ -159,30 +166,35 @@ def register_proposal_tools(
         workspace_id: str | None = None,
     ) -> dict[str, Any]:
         try:
-            ws = _ws(workspace_id)
-            enforce(identity, "claims:mutate")
-            payload: dict[str, Any] = {
-                "metric": metric,
-                "value": value,
-                "unit": unit,
-                "model": model,
-                "hardware": hardware,
-            }
-            result = submit_feedback(
-                session,
-                workspace=ws,
-                feedback_type="experiment_result",
-                actor_id=identity.principal_id,
-                payload=payload,
-            )
-            _finish_write(session)
-            return limit_output(
-                {
-                    "routed_to": result.routed_to,
-                    "ref_id": str(result.ref_id) if result.ref_id else None,
-                },
-                limit,
-            )
+            sess, close_after = _call_session(session)
+            try:
+                ws = _ws(sess, workspace_id)
+                enforce(identity, "claims:mutate")
+                payload: dict[str, Any] = {
+                    "metric": metric,
+                    "value": value,
+                    "unit": unit,
+                    "model": model,
+                    "hardware": hardware,
+                }
+                result = submit_feedback(
+                    sess,
+                    workspace=ws,
+                    feedback_type="experiment_result",
+                    actor_id=identity.principal_id,
+                    payload=payload,
+                )
+                _finish_write(sess)
+                return limit_output(
+                    {
+                        "routed_to": result.routed_to,
+                        "ref_id": str(result.ref_id) if result.ref_id else None,
+                    },
+                    limit,
+                )
+            finally:
+                if close_after:
+                    sess.close()
         except (ToolError, ScopeRefused, ValueError, FeedbackError, SQLAlchemyError) as exc:
             return _error_result(str(exc))
 
@@ -201,27 +213,32 @@ def register_proposal_tools(
         workspace_id: str | None = None,
     ) -> dict[str, Any]:
         try:
-            ws = _ws(workspace_id)
-            enforce(identity, "evidence:import")
-            if connector_type not in {"rss", "url"}:
-                return _error_result("connector_type must be 'rss' or 'url'")
-            records = Records(session, artifact_root or Path.cwd())
-            source = records.create_source(
-                ws,
-                connector_type=connector_type,
-                endpoint=endpoint,
-                publisher=publisher,
-                created_by=identity.principal_id,
-            )
-            _finish_write(session)
-            return limit_output(
-                {
-                    "source_id": str(source.id),
-                    "connector_type": source.connector_type,
-                    "endpoint": source.endpoint,
-                    "note": "Source created; it enters the normal collection pipeline.",
-                },
-                limit,
-            )
+            sess, close_after = _call_session(session)
+            try:
+                ws = _ws(sess, workspace_id)
+                enforce(identity, "evidence:import")
+                if connector_type not in {"rss", "url"}:
+                    return _error_result("connector_type must be 'rss' or 'url'")
+                records = Records(sess, artifact_root or Path.cwd())
+                source = records.create_source(
+                    ws,
+                    connector_type=connector_type,
+                    endpoint=endpoint,
+                    publisher=publisher,
+                    created_by=identity.principal_id,
+                )
+                _finish_write(sess)
+                return limit_output(
+                    {
+                        "source_id": str(source.id),
+                        "connector_type": source.connector_type,
+                        "endpoint": source.endpoint,
+                        "note": "Source created; it enters the normal collection pipeline.",
+                    },
+                    limit,
+                )
+            finally:
+                if close_after:
+                    sess.close()
         except (ToolError, ScopeRefused, ValueError, SQLAlchemyError) as exc:
             return _error_result(str(exc))

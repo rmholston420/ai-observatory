@@ -140,7 +140,13 @@ def parse_context_request(raw: dict[str, Any]) -> ContextRequest:
         raise ContextRequestError("token_budget must be an integer") from None
     if budget <= 0:
         raise ContextRequestError("token_budget must be > 0")
+    # The REST surface sends ``question``; the MCP ``kb_build_context`` tool
+    # sends ``task`` (the agent's phrasing). Both mean the same thing: the
+    # task/question the packet should rank evidence against. ``question``
+    # wins when both are present.
     question = raw.get("question")
+    if question is None:
+        question = raw.get("task")
     if question is not None:
         question = str(question) or None
     snap = raw.get("snapshot_revision")

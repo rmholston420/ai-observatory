@@ -167,6 +167,58 @@ def test_kb_search_cross_workspace_refused(server, workspace):
     assert "does not match the connection workspace" in result["error"]
 
 
+def test_kb_build_context_forwards_task_as_question_and_resolves_profile(
+    server, db, workspace, monkeypatch
+):
+    # The MCP surface takes a ``task`` phrasing; the domain request needs
+    # ``question`` + a resolvable ``profile_name``. This test asserts the
+    # wiring the live OpenHands acceptance depends on.
+    import ai_observatory.mcp.tools_read as tr
+    from ai_observatory.db.models import ProjectProfileModel
+
+    profile = ProjectProfileModel(
+        id=uuid.uuid4(),
+        workspace_id=workspace.id,
+        name="agent-profile",
+        repositories=["/repo"],
+        stack={},
+        constraints={},
+        interests=[],
+    )
+    db.add(profile)
+    db.commit()
+
+    captured: dict[str, object] = {}
+
+    class FakePacket:
+        id = uuid.uuid4()
+
+    def fake_build_context(session, ws, request, **kw):
+        captured["request"] = request
+        return FakePacket()
+
+    monkeypatch.setattr(tr, "build_context", fake_build_context)
+    # packet_fields is called on the fake packet — stub it to a minimal shape.
+    monkeypatch.setattr(
+        "ai_observatory.context.export.packet_fields",
+        lambda packet: {"selected_evidence": []},
+    )
+
+    result = server.tools["kb_build_context"](task="how reliable is the engine?")
+    assert result["result_truncated"] is False
+    req = captured["request"]
+    assert req["question"] == "how reliable is the engine?"
+    assert req["profile_name"] == "agent-profile"
+    assert req["intent"] == "EXPLORE"
+    assert result["data"]["packet_id"] == str(FakePacket.id)
+
+
+def test_kb_build_context_no_profile_is_explicit_error(server, db, workspace):
+    # No profile exists in this workspace: the tool must say so, not raise.
+    result = server.tools["kb_build_context"](task="anything")
+    assert "no project profile" in result["error"]
+
+
 def test_identity_never_grants_agent_approval_or_admin(principal, workspace):
     idn = make_identity(
         principal_id=principal.id,
@@ -200,3 +252,50 @@ def test_require_workspace_missing_workspace_is_error(db, workspace, principal):
 
     with pytest.raises(ValueError, match="not found"):
         require_workspace(db, idn, str(idn.workspace_id))
+
+
+def test_tools_are_thread_safe_with_a_session_factory(db, workspace, principal):
+    """Regression: the MCP SDK runs each sync tool on an anyio worker thread.
+
+    A single *shared* Session is not thread-safe — two tools fired back-to-back
+    by an agent (observed live: ``kb_get_changes``) trip SQLAlchemy's
+    "concurrent operations are not permitted" guard. Registering the tools
+    with a session *factory* (the live server path) gives each call its own
+    Session, so concurrent calls must not raise. We reproduce the overlap by
+    calling the same tool from several threads at once.
+    """
+    import threading
+
+    from ai_observatory.db import make_session_factory
+
+    # Bind the factory to the same engine the ``db`` fixture opened, so the
+    # per-call sessions see the seeded workspace.
+    engine = db.get_bind()
+    factory = make_session_factory(engine)
+
+    idn = make_identity(
+        principal_id=principal.id,
+        workspace_id=workspace.id,
+        scopes=["claims:read", "evidence:read", "claims:mutate"],
+    )
+    s = StubServer()
+    register_read_tools(s, idn, factory)
+
+    tool = s.tools["kb_get_changes"]  # type: ignore[index]
+    errors: list[str] = []
+
+    def hit(_i: int) -> None:
+        try:
+            r = tool(state="proposed")  # type: ignore[operator]
+            if "error" in r:
+                errors.append(r["error"])
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{type(exc).__name__}: {exc}")
+
+    threads = [threading.Thread(target=hit, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == [], f"concurrent tool calls failed: {errors}"

@@ -41,9 +41,18 @@ def build_server(
     """Build a fully-registered MCPServer for ``token`` (stdio)."""
     settings = Settings(storage=StorageSection(database_url=db_url))
     engine = create_engine_from_settings(settings)
-    session = make_session_factory(engine)()
-    ws_uuid = uuid.UUID(workspace_id)
-    identity_pid = verify_token(session, token, ws_uuid)
+    session_factory = make_session_factory(engine)
+    # Startup-only session: verifies the token and mints the identity. Tool
+    # calls get their OWN session from the factory (the MCP SDK runs sync
+    # tools on anyio worker threads — one shared session is not thread-safe
+    # and trips SQLAlchemy's concurrent-operations guard when an agent fires
+    # tools back-to-back).
+    session = session_factory()
+    try:
+        ws_uuid = uuid.UUID(workspace_id)
+        identity_pid = verify_token(session, token, ws_uuid)
+    finally:
+        session.close()
     identity = make_identity(
         principal_id=identity_pid.principal_id,
         workspace_id=ws_uuid,
@@ -54,8 +63,10 @@ def build_server(
         name="ai-observatory",
         description="Knowledge base: search, claims, evidence, context, proposals.",
     )
-    register_read_tools(server, identity, session, limit=limit)
-    register_proposal_tools(server, identity, session, limit=limit, artifact_root=artifact_root)
+    register_read_tools(server, identity, session_factory, limit=limit)
+    register_proposal_tools(
+        server, identity, session_factory, limit=limit, artifact_root=artifact_root
+    )
     return server
 
 
