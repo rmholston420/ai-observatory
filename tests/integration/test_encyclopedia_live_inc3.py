@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from ai_observatory.claims import add_assertion, create_claim, record_evidence
 from ai_observatory.db import Records
 from ai_observatory.db.models import (
+    ArtifactModel,
     ContentBlockModel,
     DocumentModel,
     DocumentVersionModel,
@@ -30,6 +31,7 @@ from ai_observatory.encyclopedia import (
     compile_page,
     create_page,
     export_wiki,
+    list_human_notes,
     publish_page_version,
     refresh_due_pages,
 )
@@ -188,3 +190,39 @@ def test_export_on_postgres_writes_tree(env, tmp_path):
         (report.root / "manifests" / "live-exported.json").read_text(encoding="utf-8")
     )
     assert manifest["page_id"] == str(page.id)
+
+
+def test_acceptance_note_survives_refresh_on_postgres(env):
+    """Plan live acceptance: seed -> compile -> note -> dependency change ->
+    republish; note keeps its stable id + text, and never enters the
+    generated artifact, on real Postgres."""
+    records, session, ws, source = env
+    claim, a = _claim_with_evidence(session, records, ws, source)
+    page, _c, _v = _published_page(session, records, ws, source, "Live Survivor", claim)
+    note = add_human_note(
+        session,
+        page=page,
+        section="Trade-offs",
+        note="Live PG note: verify the clamp torque spec.",
+    )
+    block, _d = _version(records, session, ws, source)
+    record_evidence(session, assertion=a, block=block, span=TEXT[:40])
+
+    report = refresh_due_pages(session, records, workspace=ws)
+    assert str(page.id) in report.republished
+
+    notes = list_human_notes(session, page=page)
+    assert len(notes) == 1
+    assert notes[0].id == note.id
+    assert notes[0].note == "Live PG note: verify the clamp torque spec."
+
+    latest = session.scalar(
+        select(TopicPageVersionModel)
+        .where(TopicPageVersionModel.topic_page_id == page.id)
+        .order_by(TopicPageVersionModel.revision.desc())
+        .limit(1)
+    )
+    body = records.store.read(session.get(ArtifactModel, latest.content_artifact_id)).decode(
+        "utf-8"
+    )
+    assert "verify the clamp torque spec" not in body

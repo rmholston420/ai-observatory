@@ -15,8 +15,10 @@ Offline: SQLite via ``tests.db_helpers.make_sqlite_engine``.
 from __future__ import annotations
 
 import json
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -25,6 +27,7 @@ from tests.db_helpers import make_sqlite_engine
 from ai_observatory.claims import add_assertion, create_claim, record_evidence
 from ai_observatory.db import Records
 from ai_observatory.db.models import (
+    ArtifactModel,
     ContentBlockModel,
     DocumentModel,
     DocumentVersionModel,
@@ -37,6 +40,7 @@ from ai_observatory.encyclopedia import (
     compile_page,
     create_page,
     export_wiki,
+    list_human_notes,
     publish_page_version,
     refresh_due_pages,
 )
@@ -264,6 +268,61 @@ def test_refresh_identical_render_adds_no_revision(env):
     assert "review-interval" in report.stale[str(page.id)]
     assert str(page.id) in report.unchanged
     assert _revision_count(session, page) == 1
+
+
+# ---- spec step 17 acceptance: human notes survive regeneration -----------------
+
+
+def test_human_notes_survive_regeneration(env):
+    """Spec acceptance #3: regeneration (dependency refresh -> republish)
+    leaves human notes byte-identical, and note text NEVER enters the
+    generated artifact (separation by construction)."""
+    records, session, ws, source = env
+    claim, a = _claim_with_evidence(session, records, ws, source)
+    page, _c, _v = _published_page(session, records, ws, source, "Survivor", claim)
+
+    note1 = add_human_note(
+        session, page=page, section="Trade-offs", note="Note one: keep the coolant path short."
+    )
+    note2 = add_human_note(
+        session, page=page, section="Failure modes", note="Note two: watch for clamp fatigue."
+    )
+    before = {n.id: (n.section, n.note) for n in list_human_notes(session, page=page)}
+    assert len(before) == 2
+
+    # a real dependency change -> the page is republished (revision 2)
+    block, _d = _version(records, session, ws, source)
+    record_evidence(session, assertion=a, block=block, span=_TEXT[:40])
+    report = refresh_due_pages(session, records, workspace=ws)
+    assert str(page.id) in report.republished
+    assert _revision_count(session, page) == 2
+
+    # notes: same stable ids, same section + text, byte-identical
+    after = {n.id: (n.section, n.note) for n in list_human_notes(session, page=page)}
+    assert after == before
+    assert note1.id in after and note2.id in after
+
+    # the regenerated artifact body does NOT embed note text
+    latest = session.scalar(
+        select(TopicPageVersionModel)
+        .where(TopicPageVersionModel.topic_page_id == page.id)
+        .order_by(TopicPageVersionModel.revision.desc())
+        .limit(1)
+    )
+    body = records.store.read(session.get(ArtifactModel, latest.content_artifact_id)).decode(
+        "utf-8"
+    )
+    assert "Note one" not in body
+    assert "Note two" not in body
+
+    # ...but the export DOES carry them, in the separate human-notes block
+    with tempfile.TemporaryDirectory() as td:
+        rep = export_wiki(session, records, workspace=ws, out_dir=Path(td) / "wiki")
+        content = (rep.root / "topics" / "survivor.md").read_text(encoding="utf-8")
+        assert "Note one: keep the coolant path short." in content
+        assert "Note two: watch for clamp fatigue." in content
+        body_part, _sep, _notes = content.partition("## Human notes")
+        assert "Note one" not in body_part
 
 
 # ---- §20.5 export --------------------------------------------------------------
