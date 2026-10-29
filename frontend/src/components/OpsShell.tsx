@@ -1,0 +1,205 @@
+import { useState, type ReactNode } from 'react'
+import OverviewView from './OverviewView'
+import ClaimsView from './ClaimsView'
+import EvidenceView from './EvidenceView'
+import ReviewView from './ReviewView'
+
+export type ViewId = 'overview' | 'claims' | 'evidence' | 'review'
+
+export interface NavItem {
+  id: ViewId
+  label: string
+  description: string
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  { id: 'overview', label: 'Overview', description: 'Backlog, coverage, failures' },
+  { id: 'claims', label: 'Claims', description: 'Assertions, evidence, status' },
+  { id: 'evidence', label: 'Evidence inspector', description: 'Block, translation, claims' },
+  { id: 'review', label: 'Review queue', description: 'Proposals: approve / reject' },
+]
+
+/**
+ * Shared result renderer for every ops view (§24.4): loading, auth denial,
+ * not-found, partial failure and success are all distinct states with explicit
+ * text. Status is never conveyed by color alone — each state carries a label.
+ */
+export type ViewState<T> =
+  | { kind: 'loading' }
+  | { kind: 'auth_denied'; status: number; detail: string }
+  | { kind: 'not_found'; detail: string }
+  | { kind: 'rejected'; status: number; detail: string }
+  | { kind: 'down'; reason: string }
+  | { kind: 'ok'; data: T }
+
+export function ViewError({
+  state,
+  onRetry,
+  retryHint,
+}: {
+  state: Exclude<ViewState<never>, { kind: 'loading' | 'ok' }>
+  onRetry?: () => void
+  retryHint?: string
+}) {
+  let title = 'Error'
+  let detail = ''
+  if (state.kind === 'auth_denied') {
+    title = `Access denied (HTTP ${state.status})`
+    detail = state.detail
+  } else if (state.kind === 'not_found') {
+    title = 'Not found'
+    detail = state.detail
+  } else if (state.kind === 'rejected') {
+    title = `Rejected (HTTP ${state.status})`
+    detail = state.detail
+  } else if (state.kind === 'down') {
+    title = 'Backend unreachable'
+    detail = state.reason
+  }
+  return (
+    <div role="alert" className="view-error">
+      <p className="view-error-title">
+        {title}
+      </p>
+      {detail && <p className="view-error-detail">{detail}</p>}
+      {onRetry && (
+        <button type="button" className="btn" onClick={onRetry}>
+          {retryHint ?? 'Retry'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function ViewLoading() {
+  return (
+    <p role="status" aria-live="polite" className="view-loading">
+      Loading…
+    </p>
+  )
+}
+
+export function ViewEmpty({ label }: { label: string }) {
+  return <p className="view-empty">{label}</p>
+}
+
+export function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="detail-row">
+      <span className="detail-label">{label}</span>
+      <span className="detail-value">{value}</span>
+    </div>
+  )
+}
+
+export function SectionCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="card" aria-label={title}>
+      <h3 className="card-title">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * App shell (inc 2): workspace/token inputs (kept in memory; tokens are
+ * never persisted) + keyboard-operable view nav + the active view. Backend
+ * readiness is rendered by the app's ReadinessPanel (single source, so the
+ * UI shows exactly one live status).
+ */
+export default function OpsShell({ children }: { children: ReactNode }) {
+  const [workspaceId, setWorkspaceId] = useState('')
+  const [token, setToken] = useState('')
+  const [active, setActive] = useState<ViewId>('overview')
+
+  const activeItem = NAV_ITEMS.find((n) => n.id === active) ?? NAV_ITEMS[0]
+
+  return (
+    <div className="ops-shell">
+      <header className="ops-header">
+        <h1>AI Observatory</h1>
+        <span className="ops-subtitle">operational console</span>
+      </header>
+
+      <form
+        className="ops-config"
+        aria-label="Workspace and token"
+        onSubmit={(e) => e.preventDefault()}
+      >
+        <label className="ops-field">
+          <span>Workspace ID</span>
+          <input
+            type="text"
+            value={workspaceId}
+            onChange={(e) => setWorkspaceId(e.target.value.trim())}
+            placeholder="uuid"
+            aria-label="Workspace ID"
+          />
+        </label>
+        <label className="ops-field">
+          <span>Token</span>
+          <input
+            type="password"
+            value={token}
+            onChange={(e) => setToken(e.target.value.trim())}
+            placeholder="bearer token"
+            aria-label="Bearer token"
+            autoComplete="off"
+          />
+        </label>
+      </form>
+
+      <nav className="ops-nav" aria-label="Views">
+        <ul>
+          {NAV_ITEMS.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                className={item.id === active ? 'nav-item active' : 'nav-item'}
+                onClick={() => setActive(item.id)}
+                aria-current={item.id === active ? 'page' : undefined}
+              >
+                <span className="nav-label">{item.label}</span>
+                <span className="nav-desc">{item.description}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <main className="ops-main" aria-label={activeItem.label}>
+        {workspaceId.length === 0 || token.length === 0 ? (
+          <ViewEmpty label="Enter a workspace ID and token above to load this view." />
+        ) : (
+          <ViewHost active={active} workspaceId={workspaceId} token={token} />
+        )}
+      </main>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Renders the active view with its own fetch lifecycle. The host is a plain
+ * component (not a hook consumer) so each view can be tested in isolation.
+ */
+export function ViewHost({
+  active,
+  workspaceId,
+  token,
+}: {
+  active: ViewId
+  workspaceId: string
+  token: string
+}) {
+  switch (active) {
+    case 'overview':
+      return <OverviewView workspaceId={workspaceId} token={token} />
+    case 'claims':
+      return <ClaimsView workspaceId={workspaceId} token={token} />
+    case 'evidence':
+      return <EvidenceView workspaceId={workspaceId} token={token} />
+    case 'review':
+      return <ReviewView workspaceId={workspaceId} token={token} />
+  }
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import StatusBadge, { badgeStateFor, checkLabel } from './components/StatusBadge'
+import OpsShell from './components/OpsShell'
 import EvidencePanel from './components/EvidencePanel'
 import {
   fetchHealthz,
@@ -19,7 +20,11 @@ type LiveState =
   | { kind: 'loading' }
   | { kind: 'result'; result: FetchResult<Healthz> }
 
-function App() {
+/**
+ * Backend readiness panel (single live status in the app). Rendered inside
+ * the ops shell's footer so service health is always visible beside views.
+ */
+function ReadinessPanel() {
   const [ready, setReady] = useState<ReadyState>({ kind: 'loading' })
   const [live, setLive] = useState<LiveState>({ kind: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
@@ -63,12 +68,9 @@ function App() {
   }
 
   return (
-    <main className="app">
-      <h1>AI Observatory</h1>
-      <p className="subtitle">Modular monolith — backend &amp; frontend status</p>
-
+    <div className="readiness-panel">
+      <h2>Backend</h2>
       <StatusBadge state={badge} />
-
       <div className="status-details">
         <p>{detail}</p>
         {readyz !== undefined && (
@@ -86,15 +88,26 @@ function App() {
           <p className="down-reason">reason: {ready.result.reason}</p>
         )}
       </div>
-
       <div className="retry">
-        <button onClick={() => void refresh()} disabled={refreshing}>
+        <button type="button" onClick={() => void refresh()} disabled={refreshing}>
           {refreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
+    </div>
+  )
+}
 
+/**
+ * App = operational console (§24 Step 20): the ops shell with its 13-view
+ * nav (inc 2 ships Overview, Claims, Evidence inspector, Review queue) plus
+ * the backend readiness panel and the original evidence demo panel.
+ */
+function App() {
+  return (
+    <OpsShell>
+      <ReadinessPanel />
       <EvidencePanel />
-    </main>
+    </OpsShell>
   )
 }
 

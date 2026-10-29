@@ -195,3 +195,410 @@ body {
   color: #f85149;
   font-size: 0.85rem;
 }
+
+/* ============================================================ ops console */
+
+.ops-shell {
+  width: min(1200px, 100%);
+  padding: 1rem 1.25rem 3rem;
+  text-align: left;
+}
+
+.ops-shell > * {
+  margin-top: 1rem;
+}
+
+.ops-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.ops-header h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.ops-subtitle {
+  color: #9aa4ad;
+  font-size: 0.9rem;
+}
+
+.ops-config {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #2c343b;
+  border-radius: 8px;
+  background: #161b20;
+}
+
+.ops-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 240px;
+}
+
+.ops-field span {
+  color: #9aa4ad;
+  font-size: 0.8rem;
+}
+
+.ops-field input {
+  background: #101418;
+  color: #e6e6e6;
+  border: 1px solid #2c343b;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.ops-field input:focus-visible,
+.btn:focus-visible,
+.nav-item:focus-visible,
+.list-item:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.btn {
+  background: #1f6feb;
+  color: #fff;
+  border: 1px solid #1f6feb;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  align-self: flex-end;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ops-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid #2c343b;
+  border-radius: 8px;
+  background: #1a2026;
+  color: #e6e6e6;
+  cursor: pointer;
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.nav-item .nav-desc {
+  color: #9aa4ad;
+  font-size: 0.75rem;
+}
+
+.nav-item.active {
+  border-color: #58a6ff;
+  background: #17233a;
+}
+
+.ops-main {
+  min-height: 300px;
+}
+
+/* shared view states (§24.4) */
+
+.view-loading,
+.view-empty {
+  color: #9aa4ad;
+  padding: 1rem 0;
+}
+
+.view-error {
+  border: 1px solid #f85149;
+  background: #241416;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.view-error-title {
+  color: #ff7b72;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.view-error-detail {
+  color: #e6e6e6;
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.card {
+  border: 1px solid #2c343b;
+  border-radius: 8px;
+  background: #161b20;
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.card-title {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
+  color: #c9d1d9;
+}
+
+.detail-row {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.88rem;
+  padding: 0.15rem 0;
+}
+
+.detail-label {
+  color: #9aa4ad;
+  min-width: 140px;
+  flex-shrink: 0;
+}
+
+.detail-value {
+  color: #e6e6e6;
+  word-break: break-word;
+}
+
+.count-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.4rem 1.5rem;
+  margin: 0;
+}
+
+.count-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.count-row dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.failure-list,
+.status-history,
+.evidence-list,
+.assessments,
+.relationships,
+.alignment-list,
+.warning-list,
+.proposal-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.failure-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.failure-kind {
+  font-weight: 600;
+}
+
+.failure-status {
+  color: #d29922;
+}
+
+.failure-error {
+  color: #ff7b72;
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+/* two-pane (claims) */
+
+.two-pane {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 800px) {
+  .two-pane {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pane-list h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.pane-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #2c343b;
+  border-radius: 6px;
+  background: #1a2026;
+  color: #e6e6e6;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.list-item.active {
+  border-color: #58a6ff;
+  background: #17233a;
+}
+
+.list-status {
+  color: #9aa4ad;
+  font-size: 0.75rem;
+}
+
+/* claims detail */
+
+.claim-detail h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.6rem;
+}
+
+.assertion summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.evidence-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.evidence-stance {
+  font-weight: 600;
+}
+
+.evidence-text {
+  color: #9aa4ad;
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+.status-history .status-event {
+  font-weight: 600;
+}
+
+.status-history .status-time {
+  color: #9aa4ad;
+  font-size: 0.75rem;
+}
+
+/* evidence inspector */
+
+.original-text {
+  background: #101418;
+  border: 1px solid #2c343b;
+  border-radius: 6px;
+  padding: 0.7rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.translation,
+.extracted-claim,
+.proposal {
+  border-top: 1px solid #2c343b;
+  padding: 0.5rem 0;
+}
+
+.translation:first-child,
+.extracted-claim:first-child,
+.proposal:first-child {
+  border-top: none;
+}
+
+.extracted-claim summary,
+.proposal summary {
+  cursor: pointer;
+}
+
+.json-block {
+  background: #101418;
+  border-radius: 6px;
+  padding: 0.6rem;
+  font-size: 0.78rem;
+  overflow-x: auto;
+  margin: 0.3rem 0 0.6rem;
+}
+
+.decision-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.btn-accept {
+  background: #238636;
+  border-color: #238636;
+}
+
+.btn-reject {
+  background: #b62324;
+  border-color: #b62324;
+}
+
+.feedback {
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0;
+}
+
+.feedback.ok {
+  color: #3fb950;
+}
+
+.feedback.error {
+  color: #ff7b72;
+}
+
+/* readiness panel (footer) */
+
+.readiness-panel {
+  border: 1px solid #2c343b;
+  border-radius: 8px;
+  background: #161b20;
+  padding: 0.9rem 1.1rem;
+}
+
+.readiness-panel h2 {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
+  color: #c9d1d9;
+}
