@@ -255,6 +255,22 @@ body {
   font-size: 0.9rem;
 }
 
+.ops-forget {
+  align-self: flex-end;
+  background: #101418;
+  color: #9aa4ad;
+  border: 1px solid #2c343b;
+  border-radius: 6px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.ops-forget:hover {
+  color: #e6e6e6;
+  border-color: #58a6ff;
+}
+
 .ops-field input:focus-visible,
 .btn:focus-visible,
 .nav-item:focus-visible,

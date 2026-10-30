@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import OverviewView from './OverviewView'
 import ClaimsView from './ClaimsView'
 import EvidenceView from './EvidenceView'
@@ -134,15 +134,67 @@ export function SectionCard({ title, children }: { title: string; children: Reac
 }
 
 /**
- * App shell (inc 2): workspace/token inputs (kept in memory; tokens are
- * never persisted) + keyboard-operable view nav + the active view. Backend
- * readiness is rendered by the app's ReadinessPanel (single source, so the
- * UI shows exactly one live status).
+ * App shell (inc 2): workspace/token inputs + keyboard-operable view nav +
+ * the active view. Backend readiness is rendered by the app's ReadinessPanel
+ * (single source, so the UI shows exactly one live status).
+ *
+ * Local-console convenience (post-Step 20): the GUI only ever talks to the
+ * backend on the same origin (127.0.0.1), so the workspace ID and token are
+ * remembered in this browser's localStorage and pre-filled on load. A one-click
+ * "Forget" button clears them immediately; `?ws=<uuid>` in the URL pre-fills
+ * just the workspace (a token in a URL would land in history, so it is not
+ * auto-filled from the URL — only localStorage). The token is never rendered
+ * as visible DOM text (type=password), same as before.
  */
+const STORAGE_WS = 'aio.workspaceId'
+const STORAGE_TOKEN = 'aio.token'
+
+function loadRemembered(): { ws: string; token: string } {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const ws =
+      params.get('ws')?.trim() || window.localStorage.getItem(STORAGE_WS)?.trim() || ''
+    const token = window.localStorage.getItem(STORAGE_TOKEN)?.trim() || ''
+    return { ws, token }
+  } catch {
+    return { ws: '', token: '' }
+  }
+}
+
 export default function OpsShell({ children }: { children: ReactNode }) {
-  const [workspaceId, setWorkspaceId] = useState('')
-  const [token, setToken] = useState('')
+  const remembered = useMemo(loadRemembered, [])
+  const [workspaceId, setWorkspaceIdRaw] = useState(remembered.ws)
+  const [token, setTokenRaw] = useState(remembered.token)
   const [active, setActive] = useState<ViewId>('overview')
+
+  const setWorkspaceId = (v: string) => {
+    setWorkspaceIdRaw(v)
+    try {
+      if (v) window.localStorage.setItem(STORAGE_WS, v)
+      else window.localStorage.removeItem(STORAGE_WS)
+    } catch {
+      /* localStorage unavailable (private mode) — in-memory only */
+    }
+  }
+  const setToken = (v: string) => {
+    setTokenRaw(v)
+    try {
+      if (v) window.localStorage.setItem(STORAGE_TOKEN, v)
+      else window.localStorage.removeItem(STORAGE_TOKEN)
+    } catch {
+      /* localStorage unavailable (private mode) — in-memory only */
+    }
+  }
+  const forget = () => {
+    setWorkspaceIdRaw('')
+    setTokenRaw('')
+    try {
+      window.localStorage.removeItem(STORAGE_WS)
+      window.localStorage.removeItem(STORAGE_TOKEN)
+    } catch {
+      /* already absent */
+    }
+  }
 
   const activeItem = NAV_ITEMS.find((n) => n.id === active) ?? NAV_ITEMS[0]
 
@@ -179,6 +231,17 @@ export default function OpsShell({ children }: { children: ReactNode }) {
             autoComplete="off"
           />
         </label>
+        {workspaceId.length > 0 || token.length > 0 ? (
+          <button
+            type="button"
+            className="nav-item ops-forget"
+            onClick={forget}
+            aria-label="Forget workspace and token"
+            title="Clear the remembered workspace ID and token from this browser"
+          >
+            forget
+          </button>
+        ) : null}
       </form>
 
       <nav className="ops-nav" aria-label="Views">
