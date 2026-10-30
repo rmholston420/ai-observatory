@@ -21,6 +21,9 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from api_probe import probe_api  # noqa: E402
+
 APP = "http://127.0.0.1:3000"
 REPO = "/home/rmholston/dev/ai-observatory"
 OPS = os.path.join(REPO, "ops")
@@ -57,6 +60,18 @@ SEED_HEAD_WARN = (
     "Your workspace starts at commit {head}. When you finish, "
     "run `git add -A && git commit` so the diff from that commit "
     "is your deliverable — an empty diff means FAILED work."
+)
+
+# Commit-early rule (AO-F13/F19): uncommitted work in a poisoned
+# conversation is LOST. The agent's final commit step is the least durable
+# part of its work — so it must commit per increment, not just at the end.
+COMMIT_EARLY_RULE = (
+    "# Commit discipline (hard rule): commit EACH coherent increment "
+    "immediately after it passes its own checks (message: what the "
+    "increment does). Do NOT batch work to one final commit — a "
+    "conversation can die mid-run and everything uncommitted is lost. "
+    "If you are mid-change when you stop for any reason, commit the "
+    "coherent part first."
 )
 
 
@@ -158,7 +173,7 @@ def build_launch_message(prompt_text: str, seed_head: str) -> str:
             "# Real API surface of the green tree (cite these exactly; do NOT invent signatures):",
             surface.strip(),
         ]
-    parts += ["", SEED_HEAD_WARN.format(head=seed_head)]
+    parts += ["", SEED_HEAD_WARN.format(head=seed_head), COMMIT_EARLY_RULE]
     return "\n".join(parts)
 
 
@@ -186,12 +201,32 @@ def log(msg):
 
 
 def main():
-    if len(sys.argv) < 3:
-        log("usage: launch_milestone.py <tag> <prompt_file>")
+    args = sys.argv[1:]
+    # --probe-only: run the API drift guard and exit (0 ok / 1 drift), no launch.
+    if args and args[0] == "--probe-only":
+        res = probe_api()
+        log(f"API probe: version={res['version']} ok={res['ok']}")
+        if not res["ok"]:
+            for i in res["issues"]:
+                log(f"  DRIFT: {i}")
+        sys.exit(0 if res["ok"] else 1)
+    if len(args) < 2:
+        log("usage: launch_milestone.py [--probe-only] <tag> <prompt_file>")
         sys.exit(2)
-    tag = sys.argv[1]
-    text = open(sys.argv[2]).read()
+    tag = args[0]
+    text = open(args[1]).read()
     os.makedirs(OPS, exist_ok=True)
+
+    # 0. API drift guard (AO-F11/F3): refuse to launch if the app-server's
+    # REST surface no longer matches what the driver expects. A broken driver
+    # mid-run is unobservable; broken pre-launch is a clean fail.
+    probe = probe_api()
+    log(f"API probe: version={probe['version']} ok={probe['ok']}")
+    if not probe["ok"]:
+        for i in probe["issues"]:
+            log(f"API DRIFT (refusing to launch): {i}")
+        log("Fix the drift (or pass the correct spec) and retry.")
+        sys.exit(6)
 
     def known_ids():
         _, page = api("GET", "/api/v1/app-conversations/search?limit=50")
@@ -243,12 +278,12 @@ def main():
     log(f"sandbox container={sbc}")
     if not sbc:
         sys.exit(4)
-    probe = subprocess.run(
+    ws_probe = subprocess.run(
         ["docker", "exec", sbc, "sh", "-c", "ls -d /workspace 2>/dev/null || echo NO_WS"],
         capture_output=True,
         text=True,
     )
-    log(f"workspace probe: {probe.stdout.strip()[:150]}")
+    log(f"workspace probe: {ws_probe.stdout.strip()[:150]}")
     # KNOWN IMAGE BUG (finding #1): COPY repo-index/config.json creates
     # /home/openhands/.config as root:root 755; agent (uid 10001) can't mkdir
     # .config/browseruse -> fatal PermissionError on agent init -> 500.
@@ -336,9 +371,15 @@ def main():
         "sizing_est_lines": est,
         "sizing_note": sizing_note,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        # version pin (P2.9): any app-server version bump forces a fresh
+        # api_probe + one synthetic conversation before the next launch.
+        "openhands_version": probe["version"],
         "run_requested": True,
         "status": "running",
         "watchdog_nudges": 0,
+        "zero_deliverable_escalations": 0,
+        # reset the poller's advisory flag for the new conversation (AO-F13)
+        "handoff_advised": False,
     }
     with open(os.path.join(OPS, "progress.json"), "w") as f:
         json.dump(prog, f, indent=2)

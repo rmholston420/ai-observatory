@@ -38,6 +38,15 @@ APP = "http://127.0.0.1:3000"
 SLOT_WALL_TOKENS = 98304
 WATCHDOG_THRESHOLD = 0.80
 WATCHDOG_MAX_NUDGES = 1
+
+# --- Improvement 1b: cumulative-token handoff trigger (AO-F13 lesson) ---
+# A conversation that has consumed this many PROMPT tokens has burned its
+# runway: the SDK re-sends full history each turn, so at this point every
+# nudge just adds to the wall instead of doing work. The right move is to
+# prepare a FRESH conversation seeded from the committed tree, not another
+# nudge. Logged once (progress.json.handoff_advised), not re-sent.
+CUM_PROMPT_HANDOFF_TOKENS = 2_000_000
+
 WATCHDOG_NUDGE = (
     "Context budget watchdog: your context is over 80% of the slot limit. "
     "Immediately: 1) stop reading files, 2) run `git add -A && git commit "
@@ -202,6 +211,25 @@ def run_watchdogs(prog, status, tokens):
     elif per_turn >= SLOT_WALL_TOKENS:
         lines.append(f"WALL: per_turn={per_turn} hit the slot wall "
                      f"(AO-F13 — conversation is poisoned; needs a fresh one)")
+
+    # --- I1b: cumulative prompt-token handoff trigger (AO-F13) ---
+    # Once the conversation's TOTAL prompt tokens cross the runway budget,
+    # stop nudging this conversation and prepare a fresh one seeded from the
+    # committed tree. Advisory only (one log line), so the supervisor/human
+    # sees it in the cron output and acts on it.
+    cum_prompt = int(float(tokens.get("prompt") or 0))
+    if (
+        status in ("working", "running", "pending")
+        and cum_prompt >= CUM_PROMPT_HANDOFF_TOKENS
+        and not prog.get("handoff_advised")
+    ):
+        bump("handoff_advised", True)
+        lines.append(
+            f"HANDOFF: cum prompt tokens {cum_prompt} >= "
+            f"{CUM_PROMPT_HANDOFF_TOKENS} — nudge budget is spent; prepare a "
+            "FRESH conversation seeded from the committed tree (AO-F13/F14: "
+            "one conversation per ~300-500 LOC)."
+        )
 
     # --- I2: zero-deliverable detection (AO-F17/AO-F23) ---
     if status in ("finished", "completed", "stopped", "cancelled"):
