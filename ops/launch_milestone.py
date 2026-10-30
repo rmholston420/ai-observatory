@@ -120,7 +120,7 @@ def install_precommit_hook(container: str) -> int:
             f"mkdir -p /workspace/.git/hooks && cat > {hook_path} && chmod 755 {hook_path} && "
             f"chown openhands:openhands {hook_path}",
         ],
-        input=PRECOMMIT_HOOK.encode(),
+        input=PRECOMMIT_HOOK,
         capture_output=True,
         text=True,
     )
