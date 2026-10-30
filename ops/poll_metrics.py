@@ -22,6 +22,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 REPO = "/home/rmholston/dev/ai-observatory"
@@ -92,6 +93,38 @@ def llm_metrics():
                 except ValueError:
                     pass
     return out
+
+
+def resolve_api_conversation_id(prog):
+    """Map the on-disk event-log id to the app API's UUID conversation id.
+
+    progress.json stores the OpenHands driver's on-disk conversation dir name
+    (e.g. 20261024_205335_1c7c1df0). The :3000 REST API rejects that with 400
+    ('Invalid UUID format for ids') — it wants the UUID id, which is what the
+    app-conversation search endpoint keys on (sandbox_id__eq). Resolution is
+    cached in progress.json (api_conversation_id) so steady-state polls make
+    only one API call; the cache is invalidated when the sandbox changes.
+    """
+    cid = prog.get("conversation_id") or ""
+    sb = prog.get("sandbox_id") or ""
+    cached = prog.get("api_conversation_id")
+    if cached and prog.get("api_conversation_id_sandbox") == sb:
+        return cached
+    if sb:
+        data = http_json(f"{APP}/api/v1/app-conversations/search?limit=5"
+                         f"&sandbox_id__eq={urllib.parse.quote(sb)}")
+        items = data.get("items") or [] if isinstance(data, dict) else []
+        match = next((c for c in items if isinstance(c, dict)
+                      and c.get("sandbox_id") == sb), None)
+        if match:
+            uid = match.get("id")
+            if uid:
+                prog["api_conversation_id"] = uid
+                prog["api_conversation_id_sandbox"] = sb
+                with open(os.path.join(OPS, "progress.json"), "w") as f:
+                    json.dump(prog, f, indent=2)
+                return uid
+    return cid  # best effort; downstream endpoints will report the error
 
 
 def nudge(cid: str, text: str):
@@ -213,7 +246,7 @@ def main():
     except Exception as e:
         print(f"NO_PROGRESSION progress.json missing ({e})")
         return
-    cid = prog.get("conversation_id")
+    cid = resolve_api_conversation_id(prog)
     t0 = time.time()
 
     # --- conversation status ---
@@ -250,9 +283,20 @@ def main():
         "per_turn_token": tok("per_turn_token"),
     }
 
+    # --- sandbox container ---
+    # Match the SPECIFIC tracked sandbox (not any oh-agent-server), so the
+    # CPU/mem row is the tracked container's, not a head-1 neighbor's.
+    sb = prog.get("sandbox_id")
+    sbname = ""
+    if sb:
+        sbname = sh(f"docker ps -a --format '{{{{.Names}}}}\\t{{{{.Image}}}}\\t{{{{.Status}}}}' | grep -E \"^{sb}[[:space:]]\" | head -1")
+    sb_stats = ""
+    for name in (sbname.split("\t")[0],) if sbname else ():
+        sb_stats = sh(f"docker stats {name} --no-stream --format '{{{{.CPUPerc}}}}\\t{{{{.MemUsage}}}}'")
+
     # --- events ---
     ev_counts = http_json(f"{APP}/api/v1/conversation/{cid}/events/count")
-    ev_types = http_json(f"{APP}/api/v1/conversation/{cid}/events?limit=1&sort_order=TIMESTAMP_DESC")
+    ev_types = http_json(f"{APP}/api/v1/conversation/{cid}/events/search?limit=1&sort_order=TIMESTAMP_DESC")
     latest = None
     if isinstance(ev_types, dict) and ev_types.get("items"):
         it = ev_types["items"][0]
@@ -260,6 +304,26 @@ def main():
                   "ts": it.get("timestamp")}
 
     # --- deltas vs previous poll ---
+    # This app-server version reports execution_status=null for every
+    # conversation (verified across all 31 sandboxes). Fall back to the
+    # driver's own status in progress.json, then to the tracked container's
+    # lifecycle state. (Container "Up" is NOT "agent working" — sandboxes
+    # stay up after runs end, so it is the weakest signal.)
+    status = first.get("execution_status")
+    if not status or status in ("unknown",):
+        drv = prog.get("status")
+        if drv in ("complete", "completed", "finished", "failed", "stopped", "cancelled"):
+            status = drv
+        elif sbname:
+            cstat = sbname.split("\t")[-1].lower()
+            if "exited" in cstat or "paused" in cstat:
+                status = "stopped"
+            elif "up" in cstat:
+                status = "running"
+        else:
+            status = "no-sandbox"
+    elif isinstance(status, str) and status.startswith(("ERR", "HTTP", "{")):
+        status = conv.get("_error", "unknown")
     prev = {}
     if os.path.exists(STATE):
         try:
@@ -278,16 +342,11 @@ def main():
         "llm_completion_per_min": round((llm_now.get("llama_server_tokens_total", 0) - p_llm.get("llama_server_tokens_total", 0)) / dt * 60),
     }
 
-    # --- sandbox container ---
-    sb = prog.get("sandbox_id")
-    sbname = sh(f"docker ps -a --format '{{{{.Names}}}}\\t{{{{.Image}}}}\\t{{{{.Status}}}}' | grep -E 'oh-agent-server|{sb or 'NEVER'}' | head -1") if sb else ""
-    sb_stats = ""
-    for name in (sbname.split("\t")[0],) if sbname else ():
-        sb_stats = sh(f"docker stats {name} --no-stream --format '{{{{.CPUPerc}}}}\\t{{{{.MemUsage}}}}'")
-
     # --- repo state ---
-    py_n = sh(f"find {REPO} -name '*.py' -not -path '*/.venv/*' -not -path '*/node_modules/*' | wc -l")
-    ts_n = sh(f"find {REPO} -name '*.ts' -o -name '*.tsx' -not -path '*/node_modules/*' 2>/dev/null | wc -l")
+    # Exclude var/ (gitignored adapter venvs), .venv, node_modules.
+    excludes = "-not -path '*/.venv/*' -not -path '*/node_modules/*' -not -path '*/var/*'"
+    py_n = sh(f"find {REPO} -name '*.py' {excludes} | wc -l")
+    ts_n = sh(f"find {REPO} \\( -name '*.ts' -o -name '*.tsx' \\) -not -path '*/node_modules/*' -not -path '*/var/*' | wc -l")
     commits = sh(f"cd {REPO} && git rev-list --count HEAD 2>/dev/null")
     newest = sh(f"cd {REPO} && git log -1 --format='%h %s' 2>/dev/null")
     dirty = sh(f"cd {REPO} && git status --porcelain 2>/dev/null | wc -l")
