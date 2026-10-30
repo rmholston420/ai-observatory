@@ -20,13 +20,28 @@ Seeded 2026-10-30 via `ops/seed_research_kb.py` into the live workspace
 ## Verified queryability
 
 - Workspace-level `hybrid_search` (the `kb_search` MCP path): lexical lane
-  returns strong hits on all seven topic queries. Dense lane reports
-  `dense-unavailable` — version embeddings are not yet populated by the
-  shipped pipeline (documented as a later increment in
-  `retrieval/vector.py`), so search degrades gracefully to lexical/exact.
+  returns strong hits on all seven topic queries.
+- **Dense lane (wired 2026-10-30, live):** the §17.4 B-01 lane now runs on
+  this corpus. `LlamaCppEmbeddingProvider` (:8091, `qwen3-embedding-0.6b`,
+  1024-dim) gained a document-side input cap (`max_doc_chars`, default 4000
+  — head of the paper: abstract + methods) and OpenAI-style `/v1` base-URL
+  normalization (matching the eval rig). All 36 document versions are
+  embedded (`ops/embed_workspace.py`: idempotent, version → parse-runs →
+  blocks join identical to the eval rig; run: 36/36 embedded, 0 failed).
+  `kb_search` (MCP) and the agent context service (`build_context`,
+  `/v1/contexts`) now receive the provider via `build_embedding_provider()`
+  — env: `AIO_EMBED_URL/MODEL/DIM/MAX_DOC_CHARS`, disable with
+  `AIO_EMBEDDING_DISABLED=1`. Without a provider (or :8091 down) both
+  degrade honestly to lexical-only with a `dense-unavailable` warning.
+  Live verification: 5 topic queries → 36 dense candidates each,
+  `hybrid_ran=True`, zero `dense-unavailable` warnings.
 - Live API `/api/workspaces/{ws}/documents/{id}/search`: verbatim evidence
   blocks returned (e.g. SWE-agent abstract, MAST FM-3.3, GraphRAG entities
   & claims section, Lost-in-the-Middle U-shaped finding).
+- Tests: offline wiring in `tests/test_dense_lane_wiring.py` (12 tests —
+  env contract, URL normalization, document-side truncation, provider
+  forwarding through both consumer lanes); live pgvector behavior in
+  `tests/integration/test_retrieval_live.py`.
 
 ## The set (35)
 

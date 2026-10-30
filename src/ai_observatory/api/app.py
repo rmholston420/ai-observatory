@@ -40,6 +40,7 @@ from ai_observatory.db.engine import (
 from ai_observatory.db.models import WorkspaceModel
 from ai_observatory.health import liveness, readiness
 from ai_observatory.pipeline.search import search_blocks
+from ai_observatory.retrieval.embeddings import build_embedding_provider
 
 _BEARER_PREFIX = "Bearer "
 
@@ -182,7 +183,10 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
 
             try:
-                packet = build_context(session, workspace, body)
+                packet = build_context(
+                    session, workspace, body,
+                    embedding_provider=build_embedding_provider(),
+                )
             except ContextRequestError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
 

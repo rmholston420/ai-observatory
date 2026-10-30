@@ -28,6 +28,7 @@ from ai_observatory.db.engine import create_engine_from_settings
 from ai_observatory.mcp.identity import make_identity
 from ai_observatory.mcp.tools_propose import register_proposal_tools
 from ai_observatory.mcp.tools_read import register_read_tools
+from ai_observatory.retrieval.embeddings import build_embedding_provider
 
 
 def build_server(
@@ -63,7 +64,10 @@ def build_server(
         name="ai-observatory",
         description="Knowledge base: search, claims, evidence, context, proposals.",
     )
-    register_read_tools(server, identity, session_factory, limit=limit)
+    register_read_tools(
+        server, identity, session_factory, limit=limit,
+        embedding_provider=build_embedding_provider(),
+    )
     register_proposal_tools(
         server, identity, session_factory, limit=limit, artifact_root=artifact_root
     )

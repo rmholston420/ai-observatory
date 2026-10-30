@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 from typing import Protocol, runtime_checkable
 
 import httpx
@@ -35,6 +36,10 @@ class EmbeddingError(RuntimeError):
 @runtime_checkable
 class EmbeddingProvider(Protocol):
     dimension: int
+    # Document-side input cap (chars). None = no truncation. The llama.cpp
+    # provider sets this because its context window is far shorter than a
+    # full paper; test stubs may leave it unset.
+    max_doc_chars: int | None
 
     def embed_query(self, text: str) -> list[float]:
         """Embed a query-side string (query instruction applied)."""
@@ -58,16 +63,30 @@ class LlamaCppEmbeddingProvider:
         document_instruction: str | None = None,
         normalization: str = "l2",
         timeout_s: float = 30.0,
+        max_doc_chars: int | None = 4000,
     ) -> None:
-        self.base_url = base_url.rstrip("/")
+        # Normalize: the endpoint is {base_url}/v1/embeddings, so a config
+        # that already carries /v1 (OpenAI-style base URLs) must be stripped —
+        # same handling as the evaluation rig (evaluation/runner.py).
+        base_url = base_url.rstrip("/")
+        if base_url.endswith("/v1"):
+            base_url = base_url[: -len("/v1")]
+        self.base_url = base_url
         self.model = model
         self.dimension = dimension
         self.query_instruction = query_instruction
         self.document_instruction = document_instruction
         self.normalization = normalization
+        self.max_doc_chars = max_doc_chars
         self._timeout_s = timeout_s
 
-    def _embed(self, text: str, instruction: str | None) -> list[float]:
+    def _embed(self, text: str, instruction: str | None, *, side: str = "query") -> list[float]:
+        # Document side: the local embedder's context window is far shorter
+        # than a full paper, so long inputs are truncated (head — abstracts
+        # and method sections lead papers) rather than silently dropped.
+        # Query side is never truncated.
+        if side == "document" and self.max_doc_chars and len(text) > self.max_doc_chars:
+            text = text[: self.max_doc_chars]
         payload = instruction.strip() + "\n" + text if instruction and instruction.strip() else text
         try:
             resp = httpx.post(
@@ -93,10 +112,10 @@ class LlamaCppEmbeddingProvider:
         return vector
 
     def embed_query(self, text: str) -> list[float]:
-        return self._embed(text, self.query_instruction)
+        return self._embed(text, self.query_instruction, side="query")
 
     def embed_document(self, text: str) -> list[float]:
-        return self._embed(text, self.document_instruction)
+        return self._embed(text, self.document_instruction, side="document")
 
 
 class StubEmbeddingProvider:
@@ -109,6 +128,7 @@ class StubEmbeddingProvider:
 
     def __init__(self, dimension: int = 1024) -> None:
         self.dimension = dimension
+        self.max_doc_chars = None
 
     def _vector(self, text: str, salt: str) -> list[float]:
         digest = hashlib.sha256(f"{salt}:{text}".encode()).digest()
@@ -129,6 +149,29 @@ class StubEmbeddingProvider:
 
     def embed_document(self, text: str) -> list[float]:
         return self._vector(text, "document")
+
+
+def build_embedding_provider() -> LlamaCppEmbeddingProvider | None:
+    """The dense-lane provider for search/context, or ``None`` (lexical-only).
+
+    Enabled by default, pointing at the local embedder on :8091
+    (``qwen3-embedding-0.6b``, 1024-dim). Override with
+    ``AIO_EMBED_URL`` / ``AIO_EMBED_MODEL`` / ``AIO_EMBED_DIM`` /
+    ``AIO_EMBED_MAX_DOC_CHARS``; disable with ``AIO_EMBEDDING_DISABLED=1``.
+    No liveness check here — the provider degrades honestly per call
+    (``dense-unavailable`` warning) if :8091 is down.
+    """
+    if os.environ.get("AIO_EMBEDDING_DISABLED") == "1":
+        return None
+    kwargs: dict = {}
+    if (max_chars := os.environ.get("AIO_EMBED_MAX_DOC_CHARS")):
+        kwargs["max_doc_chars"] = int(max_chars)
+    return LlamaCppEmbeddingProvider(
+        base_url=os.environ.get("AIO_EMBED_URL", "http://127.0.0.1:8091/v1"),
+        model=os.environ.get("AIO_EMBED_MODEL", "qwen3-embedding-0.6b"),
+        dimension=int(os.environ.get("AIO_EMBED_DIM", "1024")),
+        **kwargs,
+    )
 
 
 def l2_normalize(vector: list[float]) -> list[float]:

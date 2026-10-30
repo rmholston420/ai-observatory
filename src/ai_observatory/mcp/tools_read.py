@@ -124,12 +124,18 @@ def register_read_tools(
     session: SessionOrFactory,
     *,
     limit: int = 20_000,
+    embedding_provider: Any = None,
 ) -> None:
     """Attach the 7 read tools to an ``MCPServer`` under ``identity``.
 
     ``session`` may be a ``sessionmaker`` (live server: a fresh ``Session``
     per tool call — the MCP SDK runs tools on worker threads, so a shared
     session is not safe) or a bare ``Session`` (unit tests: reused as-is).
+
+    ``embedding_provider`` (optional §17.4 provider, e.g.
+    ``LlamaCppEmbeddingProvider``) enables the dense lane of ``kb_search``.
+    ``None`` keeps search lexical-only (the honest default — no vector is
+    silently faked when the embedder is absent).
     """
 
     def _ws(sess: Session, workspace_id: str | None) -> WorkspaceModel:
@@ -152,7 +158,9 @@ def register_read_tools(
             try:
                 ws = _ws(sess, workspace_id)
                 enforce(identity, "evidence:read")
-                result = hybrid_search(sess, ws, query, top_k=top_k)
+                result = hybrid_search(
+                    sess, ws, query, top_k=top_k, provider=embedding_provider
+                )
                 hits = [
                     {
                         "key": h.key,

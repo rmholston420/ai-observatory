@@ -232,8 +232,14 @@ def build_context(
     request: ContextRequest | dict[str, Any],
     *,
     tokenizer: Any = None,
+    embedding_provider: Any = None,
 ) -> ContextPacketModel:
-    """Build, budget, and persist one context packet (§18.1/§18.5/§18.6)."""
+    """Build, budget, and persist one context packet (§18.1/§18.5/§18.6).
+
+    ``embedding_provider`` (optional §17.4 provider) enables the dense
+    lane when ranking question-matched assertions; ``None`` is the
+    honest lexical-only default.
+    """
     req = parse_context_request(request) if isinstance(request, dict) else request
     profile = get_profile(session, workspace.id, req.profile_name)
     policy = policy_for(req.intent)
@@ -289,7 +295,10 @@ def build_context(
 
     ranked: list[tuple[int, Any]] = []  # (rank, assertion)
     if req.question is not None:
-        result = hybrid_search(session, workspace, req.question, top_k=req.max_hits)
+        result = hybrid_search(
+            session, workspace, req.question,
+            top_k=req.max_hits, provider=embedding_provider,
+        )
         seen: set[uuid.UUID] = set()
         for hit in result.as_dict()["hits"]:
             if hit.get("evidence_kind") != "claim":
