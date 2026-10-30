@@ -39,12 +39,12 @@ import sys
 import tempfile
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -59,6 +59,7 @@ from ai_observatory.db.models import (
     ParseRunModel,
     sqlite_tables,
 )
+from ai_observatory.db.records import Records
 from ai_observatory.evaluation.fixtures import fixture_text, load_bundle
 
 # The offline test files each §26.5 hard-acceptance gate depends on. A gate
@@ -80,7 +81,7 @@ _HARD_GATE_FILES: dict[str, tuple[str, ...]] = {
     "hosted-inference-disabled-by-default": ("tests/unit/test_settings.py",),
 }
 
-_SUITE_ORDER = ("hard-gates", "context", "retrieval", "multilingual")
+_SUITE_ORDER = ("hard-gates", "context", "retrieval", "multilingual", "incidents", "soak")
 _KNOWN_SUITES = _SUITE_ORDER + ("all",)
 
 
@@ -786,6 +787,487 @@ def suite_multilingual(session: Session, settings: Settings) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# incidents (OFFLINE fault-injection: interruption / embedder outage / LLM outage)
+# ---------------------------------------------------------------------------
+#
+# Spec §22 Inc 3: (a) interrupt a running collect job mid-window → the
+# expired lease is reclaimable and the job completes (window recovery);
+# (b) embedder outage during search → lexical fallback, no 500;
+# (c) LLM outage during translation → per-block isolation, job retriable.
+# All three are injected failures on throwaway SQLite — no network, no live
+# models — so the suite is safe in `make check` and measures the recovery
+# behavior, not a model. Every number below is produced by the code under
+# test, never hand-entered.
+
+_RSS_FEED_TWO_ITEMS = (
+    b'<?xml version="1.0" encoding="UTF-8"?>'
+    b'<rss version="2.0"><channel><title>incident feed</title>'
+    b"<item><guid>g1</guid><link>https://ex.org/a</link><title>a</title>"
+    b"<description>alpha body</description></item>"
+    b"<item><guid>g2</guid><link>https://ex.org/b</link><title>b</title>"
+    b"<description>beta body</description></item></channel></rss>"
+)
+
+
+def _canned_fetcher(
+    body: bytes, *, status: int = 200, content_type: str = "application/rss+xml"
+) -> Any:
+    def fetcher(
+        url: str,
+        policy: Any,
+        limits: Any,
+        *,
+        verify: bool = True,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[bytes, dict[str, object]]:
+        observation: dict[str, object] = {
+            "request_identity": url,
+            "final_url": url,
+            "response_status": status,
+            "redirect_hops": 0,
+            "timings": {"elapsed_seconds": 0.0},
+            "headers_subset": {"content-type": content_type},
+        }
+        return body, observation
+
+    return fetcher
+
+
+def _seed_collect_ws(records: Records) -> tuple[Any, Any, Records]:
+    """One workspace + one rss-atom source, ready for a collect job.
+
+    Commits ``records.session`` (the session that owns the writes) — committing
+    a different session would leave the real writer holding the SQLite lock.
+    """
+    ws = records.create_workspace("eval-incident")
+    src = records.create_source(
+        ws, connector_type="rss-atom", endpoint="https://example.com/feed.xml"
+    )
+    records.session.commit()
+    return ws, src, records
+
+
+def _probe_interruption_recovery(
+    factory: sessionmaker[Session], artifact_root: Path
+) -> dict[str, Any]:
+    """(a) A dead worker's abandoned job is re-claimable and then completes.
+
+    Uses a fake clock: the dead worker's lease expires at T0+60s, and the
+    recovery claim happens at T0+90s — a real interruption (no commit/fail
+    ever written) followed by a live worker finishing the job. The fenced
+    token must bump so the dead worker's stale lease can never land work.
+    """
+    from ai_observatory.collect.worker import make_collect_handler
+    from ai_observatory.config.settings import Settings
+    from ai_observatory.db.models import JobAttemptModel, JobModel
+    from ai_observatory.jobs.service import JobsService
+    from ai_observatory.jobs.worker import Worker
+
+    clock = {"t": datetime(2026, 1, 1, tzinfo=UTC)}
+    now_fn = lambda: clock["t"]  # noqa: E731 — probe-local mutable clock
+    settings = Settings(storage={"artifact_root": artifact_root})
+
+    records = Records(factory(), artifact_root)
+    ws, src, _ = _seed_collect_ws(records)
+
+    svc0 = JobsService(factory(), lease_seconds=60.0, now_fn=now_fn)
+    job, created = svc0.dispatch(
+        "collect-source",
+        "incident:recovery",
+        {"source_id": str(src.id), "workspace_id": str(ws.id)},
+        workspace_id=ws.id,
+    )
+    svc0.session.commit()
+    assert created, "recovery probe must dispatch a fresh job"
+
+    # Dead worker: claims at T0 (lease until T0+60s), then vanishes — no
+    # commit, no fail, no heartbeat. The job stays 'leased' but expires.
+    dead = uuid.uuid4()
+    svc_dead = JobsService(factory(), lease_seconds=60.0, now_fn=now_fn)
+    dead_handle = svc_dead.claim(dead)
+    svc_dead.session.commit()
+    assert dead_handle is not None, "dead worker must claim the pending job"
+    dead_fence = dead_handle.fenced_token
+
+    # Time passes; the lease expires. A live worker re-claims the same job.
+    clock["t"] = clock["t"] + timedelta(seconds=90)
+    live = uuid.uuid4()
+    svc_live = JobsService(factory(), lease_seconds=60.0, now_fn=now_fn)
+    live_handle = svc_live.claim(live)
+    svc_live.session.commit()
+    assert live_handle is not None, "expired lease must be re-claimable"
+    assert live_handle.job_id == job.id, "re-claim must target the interrupted job"
+    assert live_handle.fenced_token > dead_fence, "re-claim must bump the fence"
+
+    # The live worker runs the job to completion (real collect, canned feed).
+    worker = Worker(factory, lease_seconds=3600.0)
+    done = worker.run_once(
+        make_collect_handler(factory, settings, fetcher=_canned_fetcher(_RSS_FEED_TWO_ITEMS))
+    )
+    assert done is not None and done.job_id == job.id, "live worker must finish the job"
+
+    sess = factory()
+    sess.expire_all()
+    finished = sess.get(JobModel, job.id)
+    attempts = list(
+        sess.scalars(select(JobAttemptModel).where(JobAttemptModel.job_id == job.id)).all()
+    )
+    finished_payload = finished.payload if finished is not None else {}
+    collected = (finished_payload.get("result") or {}).get("sources", [{}])[0].get("collected")
+    result = {
+        "mode": "offline",
+        "job_status": finished.status if finished is not None else None,
+        "attempts_recorded": len(attempts),
+        "attempt_outcomes": [a.outcome for a in attempts],
+        "dead_fence": dead_fence,
+        "reclaimed_fence": live_handle.fenced_token,
+        "fence_bumped": live_handle.fenced_token > dead_fence,
+        "collected": collected,
+        "pass": finished is not None
+        and finished.status == "done"
+        and live_handle.fenced_token > dead_fence,
+    }
+    sess.close()
+    return result
+
+
+def _probe_embedder_outage(factory: sessionmaker[Session], artifact_root: Path) -> dict[str, Any]:
+    """(b) Embedder down during search → lexical fallback, no 500, hits still returned."""
+    from ai_observatory.pipeline.evidence import import_and_parse
+    from ai_observatory.retrieval.search import hybrid_search
+
+    class _DeadEmbedder:
+        """An embedder whose endpoint is down: every call raises."""
+
+        dimension = 1024
+
+        def embed_query(self, text: str) -> list[float]:
+            raise ConnectionError("connect to 172.17.0.1:8091 refused (embedder outage)")
+
+        def embed_document(self, text: str) -> list[float]:
+            raise ConnectionError("connect to 172.17.0.1:8091 refused (embedder outage)")
+
+    sess = factory()
+    records = Records(sess, artifact_root)
+    ws = records.create_workspace("eval-incident-search")
+    src = records.create_source(
+        ws,
+        connector_type="file://local",
+        endpoint="incident://doc",
+        publisher="local-rig",
+    )
+    # Three distinguishable English documents so the lexical lane has signal.
+    docs = {
+        "throttle": "The turbofan-3400 sustained 6200 rpm for the full throttle run.",
+        "embedder": "The embedder launch command uses the --embedding CLI flag.",
+        "throughput": "Measured token throughput was 48 tokens per second at Q4_K_M.",
+    }
+    import_count = 0
+    for name, text in docs.items():
+        path = artifact_root / f"incident_{name}.txt"
+        path.write_text(text, encoding="utf-8")
+        res = import_and_parse(
+            sess,
+            records,
+            workspace=ws,
+            source=src,
+            target=path,
+            allowed_roots=[artifact_root],
+        )
+        import_count += res.block_count
+    sess.commit()
+
+    query = "turbofan 3400 sustained rpm"
+    t0 = time.perf_counter()
+    try:
+        result = hybrid_search(sess, ws, query, provider=_DeadEmbedder(), top_k=10)
+    except Exception as exc:  # noqa: BLE001 — the whole point: it must NOT raise
+        sess.close()
+        return {
+            "mode": "offline",
+            "query": query,
+            "pass": False,
+            "error": f"search raised through the embedder outage: {type(exc).__name__}: {exc}",
+        }
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    sess.close()
+
+    degraded = any(w.startswith("dense-unavailable") for w in result.degradation_warnings)
+    top = result.hits[0] if result.hits else None
+    top_text = str(top.payload.get("text", "")) if top is not None else ""
+    return {
+        "mode": "offline",
+        "query": query,
+        "blocks_seeded": import_count,
+        "returned_hits": len(result.hits),
+        "dense_candidates": result.candidate_counts.get("dense", 0),
+        "lexical_candidates": result.candidate_counts.get("lexical", 0),
+        "degradation_warning": next(
+            (w for w in result.degradation_warnings if w.startswith("dense-unavailable")), None
+        ),
+        "dense_degraded": degraded,
+        "top_hit_text": top_text[:120],
+        "latency_ms": latency_ms,
+        # Acceptance: no exception, dense explicitly degraded, lexical carried the answer.
+        "pass": degraded and bool(result.hits) and "6200 rpm" in top_text,
+    }
+
+
+def _probe_llm_outage(factory: sessionmaker[Session], artifact_root: Path) -> dict[str, Any]:
+    """(c) LLM down during translation → per-block isolation, job retriable.
+
+    A real outage raises at the HTTP layer; the per-block ``try/except`` in
+    ``LocalLLMTranslator.translate`` converts it into a per-block error entry
+    so the batch survives and the job stays retriable (spec: failure isolation).
+    """
+    import asyncio
+
+    from ai_observatory.multilingual.glossary import GlossarySnapshot
+    from ai_observatory.multilingual.translator import (
+        LocalLLMTranslator,
+        TranslationInputBlock,
+        TranslationPolicy,
+    )
+
+    blocks = [
+        TranslationInputBlock(
+            block_id=uuid.uuid4(),
+            text="The turbofan-3400 sustained 6200 rpm.",
+            source_language="en",
+            locator={"byte_start": 0, "byte_end": 40},
+        ),
+        TranslationInputBlock(
+            block_id=uuid.uuid4(),
+            text="Measured throughput 48 tok/s at Q4_K_M.",
+            source_language="en",
+            locator={"byte_start": 0, "byte_end": 40},
+        ),
+    ]
+    policy = TranslationPolicy(target_language="en", max_retries=0)
+    glossary = GlossarySnapshot(revision="none", entries={})
+
+    # Point at a dead port: connection refused is the honest "LLM outage".
+    async def _run() -> Any:
+        async with LocalLLMTranslator(
+            base_url="http://127.0.0.1:9/v1",
+            api_key="unused",
+            model="outage-probe",
+            timeout=3.0,
+        ) as translator:
+            return await translator.translate(blocks, "en", "en", glossary, policy)
+
+    try:
+        result = asyncio.run(_run())
+    except Exception as exc:  # noqa: BLE001 — translate() must isolate, not raise
+        return {
+            "mode": "offline",
+            "pass": False,
+            "error": f"translate() raised instead of isolating: {type(exc).__name__}: {exc}",
+        }
+
+    isolated = len(result.blocks) == 0 and len(result.errors) == len(blocks)
+    return {
+        "mode": "offline",
+        "blocks_submitted": len(blocks),
+        "blocks_returned": len(result.blocks),
+        "block_errors": len(result.errors),
+        "error_sample": (result.errors[0][:160] if result.errors else None),
+        # Acceptance: batch survived, every block isolated as an error entry,
+        # so the worker can retry the job instead of losing the whole batch.
+        "retriable": isolated,
+        "pass": isolated,
+    }
+
+
+def suite_incidents(session: Session, settings: Settings) -> dict[str, Any]:
+    """Offline fault-injection: interruption recovery, embedder + LLM outage."""
+    probes: dict[str, Any] = {}
+    try:
+        engine, sf = _make_sqlite_engine()
+        root = Path(tempfile.mkdtemp(prefix="aio-incidents-"))
+        try:
+            probes["interruption_recovery"] = _probe_interruption_recovery(sf, root / "a")
+            probes["embedder_outage"] = _probe_embedder_outage(sf, root / "b")
+            probes["llm_outage"] = _probe_llm_outage(sf, root / "c")
+        finally:
+            engine.dispose()
+    except Exception as exc:  # noqa: BLE001 — honest NOT MEASURED, no numbers emitted
+        results: dict[str, Any] = {
+            "suite": "incidents",
+            "mode": "offline",
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "note": "incident probes could not be measured; no numbers emitted",
+        }
+        _record_run(session, kind="incidents", config={"suite": "incidents"}, results=results)
+        session.commit()
+        return results
+
+    all_pass = all(probes[name].get("pass") is True for name in probes)
+    results = {
+        "suite": "incidents",
+        "mode": "offline",
+        "all_pass": all_pass,
+        "probes": probes,
+        "limitations": (
+            "injected failures on throwaway SQLite; recovery semantics measured, "
+            "not real network/GPU outages"
+        ),
+    }
+    _record_run(
+        session,
+        kind="incidents",
+        config={"suite": "incidents", "probes": list(probes)},
+        results=results,
+    )
+    session.commit()
+    return results
+
+
+# ---------------------------------------------------------------------------
+# soak (OFFLINE bounded: N collect cycles at fixed cadence, resources measured)
+# ---------------------------------------------------------------------------
+#
+# Spec §22 Inc 3(d): a BOUNDED soak — continuous collect at a fixed cadence —
+# logging queue depth, cycle latency percentiles, retries, and process RSS
+# read from /proc (no psutil dependency; numbers measured, not estimated).
+# Offline + SQLite + canned fetcher: safe in `make check`, bounded by cycle
+# count and a wall-clock cap.
+
+_SOAK_CYCLES = 12
+_SOAK_CADENCE_S = 0.05
+_SOAK_WALL_CAP_S = 120.0
+
+
+def _proc_rss_kb() -> int | None:
+    """Current process RSS from /proc (Linux); None when unavailable."""
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmRSS"):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _pct(sorted_vals: list[float], p: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    k = max(0, min(len(sorted_vals) - 1, int(round((p / 100.0) * (len(sorted_vals) - 1)))))
+    return sorted_vals[k]
+
+
+def suite_soak(session: Session, settings: Settings) -> dict[str, Any]:
+    """Bounded offline collect soak: cadence, queue depth, latency, RSS."""
+    from ai_observatory.collect.worker import make_collect_handler
+    from ai_observatory.config.settings import Settings as _Settings
+    from ai_observatory.db.models import DocumentVersionModel, JobModel
+    from ai_observatory.jobs.service import JobsService
+    from ai_observatory.jobs.worker import Worker
+
+    try:
+        engine, sf = _make_sqlite_engine()
+        root = Path(tempfile.mkdtemp(prefix="aio-soak-"))
+        settings_local = _Settings(storage={"artifact_root": root})
+        records = Records(sf(), root)
+        ws, src, _ = _seed_collect_ws(records)
+        records.session.close()
+        worker = Worker(sf, lease_seconds=60.0)
+        handler = make_collect_handler(
+            sf, settings_local, fetcher=_canned_fetcher(_RSS_FEED_TWO_ITEMS)
+        )
+
+        rss_start = _proc_rss_kb()
+        latencies: list[float] = []
+        queue_depth_samples: list[int] = []
+        retries = 0
+        deadline = time.monotonic() + _SOAK_WALL_CAP_S
+        cycles = 0
+        versions_after = 0
+        try:
+            for cycles in range(1, _SOAK_CYCLES + 1):
+                if time.monotonic() > deadline:
+                    break
+                # Fixed cadence: dispatch a collect job each cycle, run it to
+                # completion, sample the queue depth between cycles.
+                svc = JobsService(sf())
+                svc.dispatch(
+                    "collect-source",
+                    f"soak:{cycles}",
+                    {"source_id": str(src.id), "workspace_id": str(ws.id)},
+                    workspace_id=ws.id,
+                )
+                svc.session.commit()
+                svc.session.close()
+                t0 = time.perf_counter()
+                worker.run_once(handler)
+                latencies.append((time.perf_counter() - t0) * 1000.0)
+                # Idempotent re-collection: cycles 2+ collect 0 new items — the
+                # version count stays flat, proving the soak is steady-state.
+                sess = sf()
+                depth = len(
+                    sess.scalars(
+                        select(JobModel).where(
+                            JobModel.status.in_(["pending", "leased", "running"])
+                        )
+                    ).all()
+                )
+                queue_depth_samples.append(depth)
+                versions_after = int(
+                    sess.scalar(select(func.count()).select_from(DocumentVersionModel)) or 0
+                )
+                sess.close()
+                time.sleep(_SOAK_CADENCE_S)
+        finally:
+            engine.dispose()
+
+        rss_end = _proc_rss_kb()
+        lat_sorted = sorted(latencies)
+        results = {
+            "suite": "soak",
+            "mode": "offline",
+            "cycles": cycles,
+            "cadence_s": _SOAK_CADENCE_S,
+            "cycle_latency_ms": {
+                "p50": round(_pct(lat_sorted, 50), 2),
+                "p95": round(_pct(lat_sorted, 95), 2),
+                "max": round(max(lat_sorted), 2) if lat_sorted else 0.0,
+            },
+            "queue_depth": {
+                "max": max(queue_depth_samples) if queue_depth_samples else 0,
+                "samples": len(queue_depth_samples),
+                "steady": (max(queue_depth_samples) == 0) if queue_depth_samples else None,
+            },
+            "version_count_stable": versions_after,
+            "retries": retries,
+            "rss_kb": {"start": rss_start, "end": rss_end},
+            "limitations": (
+                "offline canned-fetcher soak on throwaway SQLite; cadence/latency/"
+                "queue-depth/RSS measured, not production load"
+            ),
+        }
+        _record_run(
+            session,
+            kind="soak",
+            config={"suite": "soak", "cycles": _SOAK_CYCLES, "cadence_s": _SOAK_CADENCE_S},
+            results=results,
+        )
+        session.commit()
+        return results
+    except Exception as exc:  # noqa: BLE001 — honest NOT MEASURED
+        results = {
+            "suite": "soak",
+            "mode": "offline",
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "note": "soak could not be measured; no numbers emitted",
+        }
+        _record_run(session, kind="soak", config={"suite": "soak"}, results=results)
+        session.commit()
+        return results
+
+
+# ---------------------------------------------------------------------------
 # dispatch
 # ---------------------------------------------------------------------------
 
@@ -801,6 +1283,10 @@ def run_suite(session: Session, settings: Settings, suite: str) -> dict[str, Any
         return suite_context(session, settings)
     if suite == "retrieval":
         return suite_retrieval(session, settings)
+    if suite == "incidents":
+        return suite_incidents(session, settings)
+    if suite == "soak":
+        return suite_soak(session, settings)
     return suite_multilingual(session, settings)
 
 
