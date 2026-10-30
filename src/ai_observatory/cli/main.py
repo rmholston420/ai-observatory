@@ -567,6 +567,56 @@ def gc(
         engine.dispose()
 
 
+evaluate_app = typer.Typer(
+    help="Run evaluation suites and record measured outcomes (spec §26).",
+    add_completion=False,
+)
+app.add_typer(evaluate_app, name="evaluate")
+
+
+@evaluate_app.command()
+def run(
+    suite: Annotated[str, typer.Argument(help="hard-gates|context|retrieval|multilingual|all")],
+    json_out: bool = typer.Option(
+        False, "--json", help="Print the full result JSON (default: summary lines)."
+    ),
+    live: bool = typer.Option(
+        True,
+        "--live/--offline",
+        help="Allow live-model suites (retrieval/multilingual). "
+        "With --offline, 'all' runs only the offline suites.",
+    ),
+) -> None:
+    """Run one evaluation suite; the outcome is stored in evaluation_runs."""
+    from ai_observatory.evaluation.runner import run_suite, summarize
+
+    if not live and suite in ("retrieval", "multilingual"):
+        typer.echo(
+            f"error: suite '{suite}' requires live models; re-run without --offline",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+    engine, session = _jobs_session()
+    try:
+        settings = get_settings()
+        try:
+            results = run_suite(session, settings, suite)
+        finally:
+            session.close()
+            engine.dispose()
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=2) from None
+
+    if json_out:
+        _print_json(results)
+    else:
+        typer.echo(summarize(results))
+    if isinstance(results, dict) and "error" in results:
+        raise typer.Exit(code=1)
+
+
 @context_app.command("build")
 def context_build(
     workspace: str = typer.Option(..., "--workspace", "-w", help="Workspace id (uuid)."),

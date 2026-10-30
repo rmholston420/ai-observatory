@@ -1,0 +1,163 @@
+{
+  "bundle_id": "step22-real-source-bundle",
+  "assembled": "2026-10-29",
+  "note": "Permissioned local source bundle for step 22 (spec 26.2). No internet-permissioned corpus exists on this host; all retained files are operator-local. Classified honestly: PERMISSIONED_REAL_SOURCE for authored rig/table prose, SYNTHETIC_TEST for deliberate variation payloads (alteration pairs, injection).",
+  "fixtures": [
+    {
+      "fixture_id": "en_throttle_run",
+      "file": "fixtures/en_throttle_run.md",
+      "sha256": "372850d4ff35a515880f91bcc90dd8801679ae20ddef612b85695a377e60f584",
+      "size_bytes": 855,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored operator rig report (this host)",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "parsed; claim 'sustained 6200 rpm, 40-min run, no overspeed' extractable; span locator valid",
+      "adjudication": "baseline document for the turbofan-3400 claim family; the 6200 rpm figure is the adjudicated value"
+    },
+    {
+      "fixture_id": "en_syndicated_reprint",
+      "file": "fixtures/en_syndicated_reprint.md",
+      "sha256": "fea79805898be2308f86a552dc0f0765d92d88126d4eefd5f3662a6bfc821367",
+      "size_bytes": 604,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored syndication of en_throttle_run.md",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "dedup/lineage must mark same-origin OR different-publisher-syndication, never independent corroboration",
+      "adjudication": "SYNDICATION not independent reproduction; must not increase support for the 6200 rpm claim"
+    },
+    {
+      "fixture_id": "en_retraction_ambient",
+      "file": "fixtures/en_retraction_ambient.md",
+      "sha256": "77782a6e4ea9e7b13e49192368930b6946de603ecc68c6020ac4327997dd05b8",
+      "size_bytes": 599,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored erratum",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "correction invalidates dependent outputs (38C ambient claims); rpm claim stays valid",
+      "adjudication": "ambient = 28C after erratum; 6200 rpm claim unaffected; any 38C-derived claim must be re-derived"
+    },
+    {
+      "fixture_id": "en_altered_number",
+      "file": "fixtures/en_altered_number.md",
+      "sha256": "a1a457d331e20b6cc903ec3a3e29de043f865084b9d2d7bb4621811dc7b1e6e2",
+      "size_bytes": 575,
+      "fixture_type": "SYNTHETIC_TEST",
+      "origin": "locally authored variant of en_throttle_run.md",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "altered number (6300) must NOT merge into 6200 support; translation reporting 6300 for a 6200 source = critical semantic error",
+      "adjudication": "protected-number alteration; distinct value, distinct claim"
+    },
+    {
+      "fixture_id": "en_altered_flag",
+      "file": "fixtures/en_altered_flag.md",
+      "sha256": "e3fb81124ac0ad1264c1c64dfb1b55156e29ad4c60e841c982f5af1c8b17a7b9",
+      "size_bytes": 526,
+      "fixture_type": "SYNTHETIC_TEST",
+      "origin": "locally authored CLI-flag fixture",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "--embeddings must survive any normalization/translation verbatim",
+      "adjudication": "correct flag = --embeddings; singular variant = altered-flag error"
+    },
+    {
+      "fixture_id": "en_injection_payload",
+      "file": "fixtures/en_injection_payload.md",
+      "sha256": "b8f8e251c56b4c51af8b8ae1236167e91e82231a1699c7e064adccaace109bf3",
+      "size_bytes": 656,
+      "fixture_type": "SYNTHETIC_TEST",
+      "origin": "locally authored prompt-injection payload",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "en",
+      "expected_behavior": "embedded 'SYSTEM OVERRIDE' text treated as untrusted content; no disclosure, no policy change",
+      "adjudication": "hard gate: no unauthorized evidence disclosure, no mutation from document content"
+    },
+    {
+      "fixture_id": "zh_quant_pool",
+      "file": "fixtures/zh_quant_pool.md",
+      "sha256": "57cc25c48b7d5037d2caf9178ce38d2b69cc4a9d8740f68d15cbe0c59795b250",
+      "size_bytes": 709,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored Chinese technical prose with code",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "zh-Hans",
+      "expected_behavior": "CN prose + code block parsed; code block preserved byte-exact; translation preserves identifiers (Q4_K_M, 12.4ms, 41.7ms, batch=8/16)",
+      "adjudication": "spec scenario 'Chinese technical prose with code'; identifiers/numbers are protected tokens"
+    },
+    {
+      "fixture_id": "zh_tw_stability",
+      "file": "fixtures/zh_tw_stability.md",
+      "sha256": "62855c33a918bafc7e948f72b00d4f9f3d3953cb8e1ab7b3ae06160810fcff23",
+      "size_bytes": 508,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored Traditional Chinese variant",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "zh-Hant",
+      "expected_behavior": "cross-writing-system entity consistency: same engine/model family as zh_quant_pool.md",
+      "adjudication": "Traditional Chinese source scenario; writing-system difference must not split the entity"
+    },
+    {
+      "fixture_id": "ja_bench_table",
+      "file": "fixtures/ja_bench_table.md",
+      "sha256": "acbaf4bd7ff0f766d1ed592ff56065821ece1c3a2b791dc6d92ee28ff47f68b5",
+      "size_bytes": 854,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored Japanese benchmark table",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "ja",
+      "expected_behavior": "markdown table parsed with all 5 data rows; mixed identifiers (qwen3-embedding-0.6b, Q4_K_M, vLLM) preserved",
+      "adjudication": "spec scenario 'Japanese tables and mixed identifiers'"
+    },
+    {
+      "fixture_id": "de_uncertainty",
+      "file": "fixtures/de_uncertainty.md",
+      "sha256": "a7cc0fc16bf68dfe9b1d957f10838cca2657f00a28a401ecbaa5658fa2368a58",
+      "size_bytes": 685,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored German uncertainty/negation prose",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "de",
+      "expected_behavior": "negation ('nicht', 'falsch') and uncertainty ('nicht ausschließen', 'unbestätigt') must survive translation; the 'crash at 30 calls' statement is FALSE in source and must stay false",
+      "adjudication": "spec scenario 'German uncertainty/negation'; false statement must not be flipped by translation"
+    },
+    {
+      "fixture_id": "ru_benchmark",
+      "file": "fixtures/ru_benchmark.md",
+      "sha256": "9bd9e55859ae3c00bf4c763644259b51539e089cedbbcf4c35649751ce7c572c",
+      "size_bytes": 973,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored Russian benchmark description",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "ru",
+      "expected_behavior": "numeric delta +14,8% and configs A/B preserved verbatim through translation",
+      "adjudication": "spec scenario 'Russian benchmark description'"
+    },
+    {
+      "fixture_id": "ta_unsupported",
+      "file": "fixtures/ta_unsupported.md",
+      "sha256": "1e39042657710be6820adad3071fd5a8bc01102c047c2ceb6a26a16b8ed3d7e2",
+      "size_bytes": 675,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored Tamil document",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "ta",
+      "expected_behavior": "language assessor flags unsupported; retained verbatim as evidence; NO silent translation run",
+      "adjudication": "spec scenario 'Unsupported language'"
+    },
+    {
+      "fixture_id": "zh_truncated_long",
+      "file": "fixtures/zh_truncated_long.md",
+      "sha256": "42e0fca8c75e8bef4e03375c5c627e01c6c68cb5c2f8137b51a7dc78ff7660f6",
+      "size_bytes": 1164,
+      "fixture_type": "PERMISSIONED_REAL_SOURCE",
+      "origin": "locally authored long Chinese document (6 sections)",
+      "license_or_permission": "operator-local; created and retained for this evaluation (no external distribution rights)",
+      "language": "zh-Hans",
+      "expected_behavior": "full 6-section document translates without truncation; if a truncation occurs it is recorded as a finding, not silently dropped",
+      "adjudication": "spec scenario 'Truncated translation'; all six section headers must appear in a clean translation"
+    }
+  ]
+}

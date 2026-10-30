@@ -8,7 +8,7 @@ NPM ?= npm
 # container `ao_pg` over the Docker bridge. Override with AIO_DATABASE_URL.
 AIO_DATABASE_URL ?= postgresql+psycopg://ao:ao_build_pw_2026@172.17.0.1:8402/ai_observatory
 
-.PHONY: help bootstrap lint typecheck test-unit test-frontend check test-db migrate migrate-down backup restore-test clean
+.PHONY: help bootstrap lint typecheck test-unit test-frontend check test-db migrate migrate-down backup restore-test evaluate soak clean
 
 help:
 	@echo "Targets:"
@@ -21,6 +21,8 @@ help:
 	@echo "  make migrate        alembic upgrade head against AIO_DATABASE_URL (host DB)"
 	@echo "  make migrate-down   alembic downgrade -1 (one revision back)"
 	@echo "  make test-db        integration tests against the real host DB (marked db)"
+	@echo "  make evaluate       run evaluation suites (make evaluate SUITE=hard-gates|context|retrieval|multilingual|all)"
+	@echo "  make soak           bounded real-source evaluation run (all suites, spec §22)"
 	@echo "  make clean          remove build artifacts (keeps deps)"
 
 bootstrap:
@@ -69,6 +71,15 @@ restore-test:
 		--manifest "$$AIO_BACKUP_MANIFEST" \
 		--server "$$AIO_DATABASE_URL" \
 		--db aio_restore_test
+
+evaluate:
+	@AIO_DATABASE_URL="$$(python3 ops/db_url.py)"; \
+	AIO_DATABASE_URL="$$AIO_DATABASE_URL" $(UV) run ao evaluate run "$$(if [ -n "$$SUITE" ]; then echo "$$SUITE"; else echo all; fi)"
+
+soak:
+	@echo "soak: bounded real-source evaluation run (spec §22)"; \
+	AIO_DATABASE_URL="$$(python3 ops/db_url.py)"; \
+	AIO_DATABASE_URL="$$AIO_DATABASE_URL" $(UV) run ao evaluate run all
 
 clean:
 	rm -rf frontend/dist frontend/coverage .mypy_cache

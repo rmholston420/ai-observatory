@@ -1,9 +1,10 @@
 {
-  "milestone": "step21-complete",
+  "milestone": "step22-inc2-complete",
   "conversation_id": "20261024_205335_1c7c1df0",
   "sandbox_id": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "sandbox_container": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "started_at": "2026-10-28T05:10:39",
   "run_requested": true,
-  "status": "complete"
+  "status": "running",
+  "notes": "step22-inc2: ao evaluate runner — all 4 suites measured live (hard-gates 9/9, context, retrieval recall@5=1.0 MRR=0.5, multilingual 7 cases pass_rate=0.857), gate GATE_EXIT=0. inc3 (adjudication records + acceptance report) + inc4 (soak + make targets) remain."
 }
