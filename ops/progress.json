@@ -1,10 +1,10 @@
 {
-  "milestone": "step22-complete",
+  "milestone": "step23-complete",
   "conversation_id": "20261024_205335_1c7c1df0",
   "sandbox_id": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "sandbox_container": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "started_at": "2026-10-28T05:10:39",
   "run_requested": true,
   "status": "complete",
-  "notes": "step22 COMPLETE (2026-10-30). inc1 fixture bundle+manifests; inc2 ao evaluate runner (6 suites); inc3 incidents+soak (4644e44); inc4 adjudications (evaluations/adjudications/step22-adjudications.json, 13 relationships) + acceptance report (docs/evaluation/acceptance-report.md). Final gate GATE_EXIT=0. Measured: hard-gates 9/9 (95 tests), context 12 blocks/1 evidence, retrieval recall@5=1.0 MRR=0.5 latency=66.11ms jaccard=1.0 (LIVE :8091), multilingual 7 cases pass_rate=0.8571, 1 finding ja_bench_table placeholder-reordered-meaning (LIVE :8090), incidents 3/3, soak 12 cycles queue steady +1.8MB RSS. No fabricated numbers; NOT MEASURED on failure."
+  "notes": "step23 COMPLETE (2026-10-30), optional per spec sec 3.4. All five candidates evaluated; ZERO accepted (sec 25.3 no mandatory framework adoption). CocoIndex 1.0.26 (Apache-2.0): isolated venv var/adapter-venvs/cocoindex (core .venv clean), full measured bake-off - same 12-doc fixture corpus, same 5-query battery + relevance sets, same LIVE :8091 qwen3-embedding-0.6b 1024-dim: recall@5=1.0 (baseline 1.0), MRR=1.0 (baseline 0.5; small-fixture ranking artifact, recall identical), KNN 2.12 ms (KNN-only; baseline 66.11 ms hybrid end-to-end incl embed+dense+lexical+fusion, not like-for-like). NOT ACCEPTED: generic indexing/CDC engine, no evidence/provenance/translation/snapshot model, second datastore the core does not own. Hindsight NOT APPLICABLE (agent memory service, no reachable :9000). Graphiti NOT APPLICABLE (needs Neo4j, excluded by ADR-0001; port 7687 closed). Graph-assisted retriever + external monitoring/browser service NOT APPLICABLE (graph store excluded / not authorized INV-15). Deliverables: evaluations/bakeoffs/ (results JSON + report), docs/adr/0002-step23-adapter-bakeoffs.md, ops/step23-plan.md. No core code/dependency/server surface added. All 24 spec steps (00-23) complete."
 }

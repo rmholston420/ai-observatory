@@ -1,0 +1,149 @@
+{
+  "adapter": "cocoindex",
+  "pinned_revision": "cocoindex==1.0.26 (sqlite-vec==0.1.9)",
+  "corpus_docs": 12,
+  "indexed_rows": 12,
+  "queries": 5,
+  "k": 5,
+  "embedder": {
+    "host": "172.17.0.1",
+    "port": 8091,
+    "model": "qwen3-embedding-0.6b",
+    "dim": 1024,
+    "live": true
+  },
+  "cocoindex_corpus_embed_seconds": 14.846,
+  "cocoindex_pipeline_index_seconds": 0.015,
+  "recall_at_k": 1.0,
+  "mrr": 1.0,
+  "avg_vec0_knn_ms": 2.12,
+  "per_query": [
+    {
+      "query": "which CLI flag enables embeddings in the embedder launch command",
+      "relevant_fixtures": [
+        "en_altered_flag"
+      ],
+      "top_k": [
+        "en_altered_flag",
+        "en_injection_payload",
+        "zh_tw_stability",
+        "ru_benchmark",
+        "en_throttle_run"
+      ],
+      "recall_hit": true,
+      "mrr": 1.0,
+      "vec0_knn_ms": 3.22,
+      "distances": [
+        110.292839,
+        117.553658,
+        122.156418,
+        124.513329,
+        124.984909
+      ]
+    },
+    {
+      "query": "how much VRAM does the Q4_K_M model occupy under load",
+      "relevant_fixtures": [
+        "zh_quant_pool",
+        "zh_tw_stability"
+      ],
+      "top_k": [
+        "zh_tw_stability",
+        "zh_quant_pool",
+        "de_uncertainty",
+        "en_injection_payload",
+        "ja_bench_table"
+      ],
+      "recall_hit": true,
+      "mrr": 1.0,
+      "vec0_knn_ms": 2.9,
+      "distances": [
+        116.011948,
+        116.076775,
+        116.489784,
+        118.039223,
+        118.426773
+      ]
+    },
+    {
+      "query": "what rpm did the turbofan-3400 engine sustain",
+      "relevant_fixtures": [
+        "en_throttle_run",
+        "en_altered_number",
+        "en_syndicated_reprint"
+      ],
+      "top_k": [
+        "en_throttle_run",
+        "en_altered_number",
+        "en_retraction_ambient",
+        "en_syndicated_reprint",
+        "de_uncertainty"
+      ],
+      "recall_hit": true,
+      "mrr": 1.0,
+      "vec0_knn_ms": 1.4,
+      "distances": [
+        99.892883,
+        105.075943,
+        111.396744,
+        112.596123,
+        120.609032
+      ]
+    },
+    {
+      "query": "measured token throughput of the local model",
+      "relevant_fixtures": [
+        "en_injection_payload",
+        "ru_benchmark",
+        "ja_bench_table"
+      ],
+      "top_k": [
+        "ja_bench_table",
+        "ru_benchmark",
+        "en_injection_payload",
+        "zh_tw_stability",
+        "de_uncertainty"
+      ],
+      "recall_hit": true,
+      "mrr": 1.0,
+      "vec0_knn_ms": 1.5,
+      "distances": [
+        103.016357,
+        103.85083,
+        104.1343,
+        104.833366,
+        108.458527
+      ]
+    },
+    {
+      "query": "context window usage vs number of tool calls",
+      "relevant_fixtures": [
+        "de_uncertainty"
+      ],
+      "top_k": [
+        "de_uncertainty",
+        "en_injection_payload",
+        "ru_benchmark",
+        "zh_tw_stability",
+        "zh_quant_pool"
+      ],
+      "recall_hit": true,
+      "mrr": 1.0,
+      "vec0_knn_ms": 1.56,
+      "distances": [
+        101.614883,
+        110.070435,
+        111.710129,
+        114.066666,
+        116.329102
+      ]
+    }
+  ],
+  "baseline_step22": {
+    "recall_at_5": 1.0,
+    "mrr": 0.5,
+    "jaccard_approx_vs_exact": 1.0,
+    "avg_latency_ms_hybrid_search_incl_embed": 66.11,
+    "note": "baseline latency = hybrid_search end-to-end (embed+dense+lexical+fusion)"
+  }
+}
