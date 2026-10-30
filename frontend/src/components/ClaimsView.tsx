@@ -103,7 +103,15 @@ function ClaimDetail({ claim }: { claim: Claim }) {
                         <span className="evidence-stance">
                           {ev.stance ?? 'unclassified'}
                         </span>
-                        {ev.span && <span className="evidence-span">“{ev.span}”</span>}
+                        {ev.span && (
+                          <span className="evidence-span">
+                            “
+                            {typeof ev.span === 'string'
+                              ? ev.span
+                              : String(ev.span.text ?? '')}
+                            ”
+                          </span>
+                        )}
                         {ev.block_text && (
                           <span className="evidence-text">{ev.block_text}</span>
                         )}

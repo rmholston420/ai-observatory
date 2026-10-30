@@ -1108,7 +1108,11 @@ def create_ops_router() -> APIRouter:
             workspace_id,
             lambda s, p: {
                 "id": str(p.id),
-                "title": p.title,
+                # The proposal row carries no free-text title (spec §21.6
+                # defines baseline/intervention/metrics, not a title); render
+                # the decision rule, else the intervention's first key.
+                "title": p.decision_rule
+                or str(next(iter(p.intervention or {}), "experiment")),
                 "baseline": p.baseline,
                 "intervention": p.intervention,
                 "workload": p.workload,
@@ -1120,20 +1124,39 @@ def create_ops_router() -> APIRouter:
                 "created_at": _iso(p.created_at),
             },
         )
-        runs = _proposal_rows(
-            session,
-            ExperimentRunModel,
-            workspace_id,
-            lambda s, r: {
+        # Runs are global (imported from external sandboxes); scope them to
+        # this workspace through their proposal (the run row itself carries
+        # no workspace_id — filtering it directly raises AttributeError).
+        proposal_ids = [
+            p.id
+            for p in session.scalars(
+                select(ExperimentProposalModel).where(
+                    ExperimentProposalModel.workspace_id == workspace_id
+                )
+            ).all()
+        ]
+        run_rows: list[Any] = []
+        if proposal_ids:
+            run_rows = list(
+                session.scalars(
+                    select(ExperimentRunModel)
+                    .where(ExperimentRunModel.proposal_id.in_(proposal_ids))
+                    .order_by(ExperimentRunModel.created_at.desc())
+                    .limit(100)
+                ).all()
+            )
+        runs = [
+            {
                 "id": str(r.id),
                 "proposal_id": str(r.proposal_id),
                 "outcome": r.outcome,
-                "metrics_results": r.metrics_results,
-                "wall_clock_s": r.wall_clock_s,
-                "notes": r.notes,
-                "imported_at": _iso(r.imported_at),
-            },
-        )
+                "metrics_results": r.outputs,
+                "wall_clock_s": None,
+                "notes": r.interpretation or None,
+                "imported_at": _iso(r.finished_at or r.created_at),
+            }
+            for r in run_rows
+        ]
         return {"proposals": proposals, "runs": runs}
 
     # ----------------------------------------------------------- agent context

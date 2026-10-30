@@ -53,7 +53,7 @@ export default function DocumentsView({
                 <details key={v.id} className="version-block">
                   <summary>
                     version {v.id.slice(0, 8)} — raw {v.raw_digest.slice(0, 12)} / normalized{' '}
-                    {v.normalized_digest.slice(0, 12)}
+                    {v.normalized_digest ? v.normalized_digest.slice(0, 12) : 'pending'}
                   </summary>
                   <DetailRow
                     label="Published / modified"

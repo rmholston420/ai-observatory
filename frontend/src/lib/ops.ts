@@ -56,7 +56,9 @@ export type OverviewFailure = z.infer<typeof OverviewFailureSchema>
 
 export const ClaimEvidenceItemSchema = z.object({
   block_id: uuid.nullable(),
-  span: z.string().nullable(),
+  // JSONB span: a plain string OR a locator object ({text, start, end}) —
+  // the claim ledger stores whichever the extractor produced.
+  span: z.union([z.string(), z.record(z.string(), z.unknown())]).nullable(),
   stance: z.string().nullable(),
   verification: z.string().nullable(),
   block_text: z.string().nullable(),
@@ -170,7 +172,8 @@ export const ExtractedClaimSchema = z.object({
   qualifiers: unknownish,
   applicability: unknownish,
   stance: z.string().nullable(),
-  span: z.string().nullable(),
+  // JSONB span: plain string OR locator object ({text, start, end}).
+  span: z.union([z.string(), z.record(z.string(), z.unknown())]).nullable(),
   current_status: z.string().nullable(),
   review_decisions: z.array(ClaimStatusEventSchema),
 })
@@ -293,7 +296,8 @@ export const ParseRunSchema = z.object({
 export const DocumentVersionSchema = z.object({
   id: uuid,
   raw_digest: z.string(),
-  normalized_digest: z.string(),
+  // null until a normalization run completes for this version.
+  normalized_digest: z.string().nullable(),
   source_published_at: iso,
   source_modified_at: iso,
   rights_policy: z.unknown(),

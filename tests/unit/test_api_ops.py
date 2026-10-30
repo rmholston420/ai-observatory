@@ -38,6 +38,8 @@ from ai_observatory.db.models import (
     DocumentVersionModel,
     EntityModel,
     EntityNameModel,
+    ExperimentProposalModel,
+    ExperimentRunModel,
     ParseRunModel,
     PrincipalModel,
     ResearchQuestionModel,
@@ -574,3 +576,88 @@ class TestOpsSecurity:
         body = resp.text
         assert "password" not in body.lower()
         assert "sk-" not in body
+
+
+class TestOpsExperiments:
+    """View 10 — Experiments route.
+
+    Regression: imported run rows are GLOBAL (no workspace_id column); the
+    endpoint previously filtered ``ExperimentRunModel.workspace_id`` and 500'd
+    with AttributeError the moment any run existed. Runs must be scoped to
+    the workspace through their proposal.
+    """
+
+    def _proposal(self, db: Session, workspace_id) -> "ExperimentProposalModel":
+        p = ExperimentProposalModel(
+            workspace_id=workspace_id,
+            baseline={"latency_ms": 100},
+            intervention={"change": "raise throttle"},
+            workload={"rpm": 6200},
+            metrics=["latency_ms"],
+            decision_rule="latency_ms < 90",
+        )
+        db.add(p)
+        db.flush()
+        return p
+
+    def test_imported_run_returns_200(self, client, db: Session) -> None:
+        ws_id, raw = _seed(db, ["evidence:read"])
+        p = self._proposal(db, ws_id)
+        run = ExperimentRunModel(
+            proposal_id=p.id,
+            approved=True,
+            approval_reference="approval-1",
+            code_revision="abc123",
+            environment={"cpu": 1},
+            commands=["./run.sh"],
+            outputs={"latency_ms": 81},
+            measurement_method="harness",
+            baseline={"latency_ms": 100},
+            failures=[],
+            interpretation="positive: under the rule",
+            outcome="positive",
+        )
+        db.add(run)
+        db.commit()
+        resp = client.get(
+            _PREFIX.format(ws=ws_id) + "/experiments",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert len(body["proposals"]) == 1
+        assert len(body["runs"]) == 1
+        r = body["runs"][0]
+        assert r["proposal_id"] == str(p.id)
+        assert r["outcome"] == "positive"
+        assert r["metrics_results"] == {"latency_ms": 81}
+        assert r["notes"] == "positive: under the rule"
+
+    def test_runs_scoped_through_proposal_workspace(self, client, db: Session) -> None:
+        ws_a, raw_a = _seed(db, ["evidence:read"])
+        ws_b = WorkspaceModel(name="ws-b")
+        db.add(ws_b)
+        db.flush()
+        # A run belonging to ws-b's proposal must NOT appear in ws-a's list.
+        p_b = self._proposal(db, ws_b.id)
+        run_b = ExperimentRunModel(proposal_id=p_b.id, outcome="negative")
+        db.add(run_b)
+        p_a = self._proposal(db, ws_a)
+        db.commit()
+        resp = client.get(
+            _PREFIX.format(ws=ws_a) + "/experiments",
+            headers={"Authorization": f"Bearer {raw_a}"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body["proposals"]) == 1 and body["proposals"][0]["id"] == str(p_a.id)
+        assert body["runs"] == []  # run_b belongs to ws-b, not ws-a
+
+    def test_empty_workspace_returns_empty_lists(self, client, db: Session) -> None:
+        ws_id, raw = _seed(db, ["evidence:read"])
+        resp = client.get(
+            _PREFIX.format(ws=ws_id) + "/experiments",
+            headers={"Authorization": f"Bearer {raw}"},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"proposals": [], "runs": []}

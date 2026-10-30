@@ -199,7 +199,12 @@ function EvidenceDetail({ data }: { data: EvidenceInspector }) {
                 {c.applicability !== null && c.applicability !== undefined && (
                   <DetailRow label="Applicability" value={JSON.stringify(c.applicability)} />
                 )}
-                {c.span && <DetailRow label="Evidence span" value={`“${c.span}”`} />}
+                {c.span && (
+                  <DetailRow
+                    label="Evidence span"
+                    value={`“${typeof c.span === 'string' ? c.span : String(c.span.text ?? '')}”`}
+                  />
+                )}
                 {c.review_decisions.length > 0 && (
                   <>
                     <h4>Review decisions</h4>
