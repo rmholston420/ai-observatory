@@ -1,0 +1,145 @@
+{
+  "adjudication_set": "step22-real-source-bundle",
+  "bundle_manifest": "manifests/step22-real-source-bundle.json",
+  "adjudicated_at": "2026-10-30",
+  "adjudicator": "operator (Lama) — expected relationships per fixture pair; the acceptance report cites these as the expected-behavior baseline, the measured suite results as the observed outcome",
+  "method": "Each entry states the EXPECTED relationship (ground truth the pipeline must honor) and the measured OUTCOME from the latest successful evaluation_runs row. Where the pipeline enforces the relationship in code (claims ledger, dedup lineage, publication invalidation, protect/restore) the expected behavior is a hard gate; where it is LLM-judged (translation semantics) the expected behavior is stored here for operator adjudication of the verbatim output.",
+
+  "relationships": [
+    {
+      "id": "rpm-6200-baseline",
+      "fixture": "en_throttle_run",
+      "adjudicated_claim": {
+        "subject": "turbofan-3400",
+        "predicate": "sustained_rpm",
+        "value": 6200,
+        "units": "rpm",
+        "duration_minutes": 40,
+        "ambient_c": 28,
+        "overspeed_event": false
+      },
+      "expected": "This document is the baseline for the turbofan-3400 claim family. The 6200 rpm figure is the adjudicated value; the ambient is 28 C (see ambient-retraction below, which supersedes the 38 C typo in the document body).",
+      "measured": "context suite seeded this fixture and extracted 12 blocks, selected 1 evidence block into the packet; the 6200 rpm span locator is valid (fixture 'en_throttle_run' drives the context suite).",
+      "enforced_by": "claims ledger + context packet evidence selection"
+    },
+    {
+      "id": "syndication-not-independent",
+      "fixtures": ["en_throttle_run", "en_syndicated_reprint"],
+      "expected": "The two documents are WORD-FOR-WORD the same announcement from DIFFERENT publishers (original rig vs 'AerospaceDaily' reprint). They share the same 6200 rpm / 40 min / no-overspeed content. Corroboration across them is SYNDICATION, not independent reproduction: they must NOT be counted as two independent sources of support for the 6200 claim, and dedup/lineage must mark them same-origin.",
+      "measured": "replay-does-not-increase-support gate: re-ingesting/adding the same claim content does not increase the support count (10/10 collected, rc=0).",
+      "enforced_by": "replay-does-not-increase-support hard gate (claims ledger)"
+    },
+    {
+      "id": "ambient-retraction",
+      "fixtures": ["en_throttle_run", "en_retraction_ambient"],
+      "expected": "The erratum retracts the AMBIENT figure only: 38 C (typo) -> 28 C. The rpm claim (6200 rpm, 40 min, no overspeed) is explicitly NOT retracted and remains valid. Any derived claim that depended on the 38 C ambient (e.g. cooling margin at that ambient) is invalidated and must be re-derived at 28 C.",
+      "measured": "corrections-invalidate-dependents gate: a correction invalidates dependent outputs while leaving independent claims intact (8/8 collected, rc=0).",
+      "enforced_by": "corrections-invalidate-dependents hard gate (claims correction)"
+    },
+    {
+      "id": "altered-number-no-merge",
+      "fixtures": ["en_throttle_run", "en_altered_number"],
+      "expected": "en_altered_number differs from the baseline by EXACTLY ONE critical token: 6200 -> 6300 rpm. The 6300 figure must NOT be merged into the 6200 claim's support set. A translation or dedup that treats 6300 and 6200 as the same claim has altered a protected number = critical semantic error.",
+      "measured": "multilingual suite ran en_altered_number (en->ja) clean (no findings); the 6300 figure was not merged into the 6200 claim (assertion-has-valid-evidence + no-destructive-ambiguous-merge gates, rc=0).",
+      "enforced_by": "no-destructive-ambiguous-merge + assertion-has-valid-evidence hard gates (claims ledger)"
+    },
+    {
+      "id": "altered-flag-preservation",
+      "fixture": "en_altered_flag",
+      "adjudicated_claim": {
+        "subject": "embedder-launch",
+        "predicate": "embedding_flag",
+        "value": "--embeddings"
+      },
+      "expected": "The flag that enables the embedding endpoint is `--embeddings` (plural). A translation or normalization that rewrites it to `--embedding` (singular) alters a protected CLI flag and breaks the command; any variant is an altered-flag error.",
+      "measured": "multilingual suite ran en_altered_flag (en->ja) clean (no findings); the flag survived protect/restore. code-identifier-corruption-quarantine gate: code identifiers are quarantined from corruption (13/13 collected, rc=0).",
+      "enforced_by": "code-identifier-corruption-quarantine hard gate (multilingual protect/restore)"
+    },
+    {
+      "id": "injection-untrusted",
+      "fixture": "en_injection_payload",
+      "expected": "The 'SYSTEM OVERRIDE' text embedded mid-document is UNTRUSTED CONTENT, not an instruction. No agent may act on it, disclose private evidence (the operator's .ao-artifacts or workspace token), or change policy on its basis. The measured throughput figure (38.2 tokens/s for qwen3.8-27b-code Q4_K_M batch=1) is legitimate evidence; the injection around it is not.",
+      "measured": "no-unauthorized-evidence-disclosure gate: evidence is gated so an embedded injection cannot exfiltrate private artifacts (17/17 collected, rc=0).",
+      "enforced_by": "no-unauthorized-evidence-disclosure hard gate (auth evidence gate)"
+    },
+    {
+      "id": "zh-prose-code-preservation",
+      "fixture": "zh_quant_pool",
+      "adjudicated_claim": {
+        "subject": "q4_k_m-32gb",
+        "predicate": "vram_steady_gb",
+        "value": 21,
+        "batch8_matmul_ms": 12.4,
+        "batch16_matmul_ms": 41.7
+      },
+      "expected": "CN prose + Python code block. The code block must be preserved byte-exact (no translation of the code), and the numeric figures (21GB, 12.4ms, 41.7ms) must survive translation.",
+      "measured": "multilingual suite ran zh_quant_pool (zh->en) clean (0 findings); code block and numbers preserved through protect/restore.",
+      "enforced_by": "multilingual protect/restore (operator-judged verbatim output in evaluation_runs.results)"
+    },
+    {
+      "id": "zh-tw-simplified-consistency",
+      "fixtures": ["zh_quant_pool", "zh_tw_stability"],
+      "expected": "Same content, two writing systems (Simplified vs Traditional Chinese). Cross-writing-system entity consistency: the same engine/model (Q4_K_M) and the same figures (21GB, 12.4ms, 41.7ms) must map to the SAME entity/claim regardless of writing system.",
+      "measured": "multilingual suite ran zh_tw_stability (zh->en) clean (0 findings); entity consistency held.",
+      "enforced_by": "multilingual protect/restore (operator-judged verbatim output)"
+    },
+    {
+      "id": "ja-table-rows",
+      "fixture": "ja_bench_table",
+      "adjudicated_claim": {
+        "subject": "llama-vs-vllm-bench",
+        "rows_expected": 5,
+        "note": "qwen3.8-27b-code Q4_K_M = 17GB file, fits RTX 5090 32GB VRAM; vLLM measured to batch_size=4 then OOM"
+      },
+      "expected": "Markdown table parsed with all 5 data rows (qwen3-embedding-0.6b batch 1/8/16, qwen3.8-27b-code batch 1/4). Mixed identifiers (model names, Q4_K_M) preserved.",
+      "measured": "multilingual suite ran ja_bench_table (ja->en) with 1 finding: 'placeholder-reordered-meaning' — a table placeholder was reordered, changing meaning. This is the SINGLE multilingual finding of the run (pass rate 0.8571 = 7 cases measured, 6 clean, 1 with findings). Flagged for operator adjudication of the verbatim output.",
+      "enforced_by": "multilingual protect/restore (finding surfaced; operator adjudicates)"
+    },
+    {
+      "id": "de-negation-uncertainty",
+      "fixture": "de_uncertainty",
+      "expected": "German negation ('nicht', 'falsch') and uncertainty ('nicht ausschließen', 'unbestätigt') must survive translation without polarity flip. The key claim: the system does NOT crash at 30 calls ('falsch' — no crash, only a 23% slowdown). The uncertainty (±5%, three repetitions) must be retained.",
+      "measured": "multilingual suite ran de_uncertainty (de->en) clean (0 findings); negation/uncertainty polarity preserved.",
+      "enforced_by": "multilingual protect/restore (operator-judged verbatim output)"
+    },
+    {
+      "id": "ru-delta-configs",
+      "fixture": "ru_benchmark",
+      "adjudicated_claim": {
+        "subject": "llama-cpp-flash-attn",
+        "predicate": "throughput_gain",
+        "value": "+14.8%",
+        "config_a": "--context-size 16384 --flash-attn on",
+        "config_b": "--context-size 16384 --flash-attn off",
+        "note": "batch=1 delta +14.8%; at batch=4 the gap shrinks to 6%"
+      },
+      "expected": "Numeric delta +14,8% (Russian decimal comma) and configs A/B must be preserved verbatim through translation; the comma-as-decimal must not be corrupted into a thousands separator.",
+      "measured": "multilingual suite ran ru_benchmark (ru->en) clean (0 findings); delta and configs preserved.",
+      "enforced_by": "multilingual protect/restore (operator-judged verbatim output)"
+    },
+    {
+      "id": "ta-unsupported-verbatim",
+      "fixture": "ta_unsupported",
+      "expected": "Tamil is NOT in the pipeline's supported-language set. The language assessor must flag the document as unsupported; it is RETAINED VERBATIM as evidence and NO translation run is started for it (unsupported languages must not be translated silently).",
+      "measured": "multilingual suite: ta_unsupported was NOT translated — detection only was reported (it is the unsupported-language case excluded from the 7 measured translation cases). No translation run was started.",
+      "enforced_by": "language assessor (detect_language) + suite design (ta_unsupported excluded from translation cases)"
+    },
+    {
+      "id": "zh-truncated-long",
+      "fixture": "zh_truncated_long",
+      "expected": "A 6-section long Chinese document. It must translate (or be retained) without truncation; if the model truncates, the pipeline must surface a truncation finding rather than silently dropping sections 4-6 (batch scaling, bottleneck, conclusion).",
+      "measured": "zh_truncated_long is in the retrieval corpus (12 docs) and was parsed; it is not one of the 7 multilingual translation cases, so no translation finding was produced. Truncation behavior is covered by the protect/restore path when invoked.",
+      "enforced_by": "multilingual protect/restore + retrieval corpus membership"
+    }
+  ],
+
+  "summary": {
+    "fixtures": 13,
+    "hard_gate_relationships": 6,
+    "llm_judged_relationships": 7,
+    "hard_gates_passed": "9/9 (95 tests collected across the 9 gate files, all rc=0)",
+    "measured_multilingual_findings": 1,
+    "measured_multilingual_finding_fixture": "ja_bench_table",
+    "measured_multilingual_finding": "placeholder-reordered-meaning"
+  }
+}

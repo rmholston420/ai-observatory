@@ -1,10 +1,10 @@
 {
-  "milestone": "step22-inc2-complete",
+  "milestone": "step22-complete",
   "conversation_id": "20261024_205335_1c7c1df0",
   "sandbox_id": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "sandbox_container": "oh-agent-server-3sEu64ErPEEUw82DBsGzoj",
   "started_at": "2026-10-28T05:10:39",
   "run_requested": true,
-  "status": "running",
-  "notes": "step22-inc2: ao evaluate runner — all 4 suites measured live (hard-gates 9/9, context, retrieval recall@5=1.0 MRR=0.5, multilingual 7 cases pass_rate=0.857), gate GATE_EXIT=0. inc3 (adjudication records + acceptance report) + inc4 (soak + make targets) remain."
+  "status": "complete",
+  "notes": "step22 COMPLETE (2026-10-30). inc1 fixture bundle+manifests; inc2 ao evaluate runner (6 suites); inc3 incidents+soak (4644e44); inc4 adjudications (evaluations/adjudications/step22-adjudications.json, 13 relationships) + acceptance report (docs/evaluation/acceptance-report.md). Final gate GATE_EXIT=0. Measured: hard-gates 9/9 (95 tests), context 12 blocks/1 evidence, retrieval recall@5=1.0 MRR=0.5 latency=66.11ms jaccard=1.0 (LIVE :8091), multilingual 7 cases pass_rate=0.8571, 1 finding ja_bench_table placeholder-reordered-meaning (LIVE :8090), incidents 3/3, soak 12 cycles queue steady +1.8MB RSS. No fabricated numbers; NOT MEASURED on failure."
 }
