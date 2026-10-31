@@ -25,7 +25,7 @@ import os
 import sys
 import urllib.request
 
-APP = os.environ.get("OPENHANDS_APP", "http://127.0.0.1:3000")
+APP = os.environ.get("OPENHANDS_APP", "http://127.0.0.1:3100")  # 2026-10-31 cutover: :3100 canvas is the primary stack; legacy :3000 retired (pass OPENHANDS_APP=http://127.0.0.1:3000 to probe the stopped monolith)
 SPEC_URL = APP + "/openapi.json"
 
 # The exact API surface the AIO driver + poller depend on. Each entry is
