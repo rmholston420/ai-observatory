@@ -49,6 +49,7 @@ ENV_ARGS="$ENV_ARGS -e AGENT_SERVER_IMAGE_REPOSITORY=$REPO -e AGENT_SERVER_IMAGE
 docker stop "$CUR"
 docker rm "$CUR"
 docker run -d --name "$CUR" \
+  --add-host host.docker.internal:host-gateway \
   -p 3000:3000 \
   -v /home/rmholston/.openhands:/.openhands \
   -v /home/rmholston/.openhands/skills:/root/.openhands/skills \
