@@ -15,8 +15,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TAG=1.59.0
-REPO=openhands-agent-server-collosus
+TAG="${TAG:-1.59.0}"
+REPO="${REPO:-openhands-agent-server-collosus}"
 NEW_IMAGE="$REPO:$TAG"
 
 echo "== 1. image check =="
