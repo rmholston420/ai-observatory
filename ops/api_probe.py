@@ -21,10 +21,11 @@ Exit codes are importable: launch_milestone.py calls probe_api() and refuses
 to launch on drift.
 """
 import json
+import os
 import sys
 import urllib.request
 
-APP = "http://127.0.0.1:3000"
+APP = os.environ.get("OPENHANDS_APP", "http://127.0.0.1:3000")
 SPEC_URL = APP + "/openapi.json"
 
 # The exact API surface the AIO driver + poller depend on. Each entry is
