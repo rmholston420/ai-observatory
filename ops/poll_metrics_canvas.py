@@ -124,8 +124,12 @@ def conversation_stats(app, cid, key):
         if latest is None:
             latest = {"type": kind, "ts": it.get("timestamp")}
         if kind == "ConversationStateUpdateEvent":
-            v = it.get("value") or {}
+            v = it.get("value")
+            if not isinstance(v, dict):
+                continue
             u = ((v.get("usage_to_metrics") or {}).get("default") or {})
+            if not isinstance(u, dict):
+                continue
             au = u.get("accumulated_token_usage") or {}
             if au:
                 def tok(k):
