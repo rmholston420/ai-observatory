@@ -107,7 +107,9 @@ def container_up() -> bool:
     return CANVAS_CONTAINER in r.stdout.split()
 
 
-def sh_docker(args: list, input_text: str | None = None) -> int:
+def sh_docker(args: list, input_text: str | None = None, tty_in: bool = False) -> int:
+    if tty_in:
+        args = ["exec", "-i", *args[1:]] if args[0] == "exec" else ["-i", *args]
     r = subprocess.run(
         ["docker", *args], input=input_text, capture_output=True, text=True
     )
@@ -164,10 +166,21 @@ def main():
         ["exec", "-u", "root", CANVAS_CONTAINER, "sh", "-c",
          f"mkdir -p {WORKDIR}/.git/hooks && cat > {WORKDIR}/.git/hooks/pre-commit && chmod 755 {WORKDIR}/.git/hooks/pre-commit"],
         input_text=PRECOMMIT_HOOK,
+        tty_in=True,
     )
-    log(f"pre-commit hook rc={rc}")
-    if rc != 0:
-        log("WARNING: pre-commit hook install failed")
+    hook_wc = subprocess.run(
+        ["docker", "exec", CANVAS_CONTAINER, "wc", "-c",
+         f"{WORKDIR}/.git/hooks/pre-commit"],
+        capture_output=True, text=True,
+    )
+    try:
+        hook_size = int(hook_wc.stdout.split()[0])
+    except (IndexError, ValueError):
+        hook_size = -1
+    log(f"pre-commit hook rc={rc} size={hook_size}")
+    if rc != 0 or hook_size < 100:
+        log("FATAL: pre-commit hook install failed (empty or tiny) — aborting to keep the gate real")
+        sys.exit(3)
     fix = subprocess.run(
         ["docker", "exec", CANVAS_CONTAINER, "sh", "-c",
          f"cd {WORKDIR} && git config --global --add safe.directory {WORKDIR} && "
