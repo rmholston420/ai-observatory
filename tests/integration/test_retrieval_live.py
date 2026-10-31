@@ -41,11 +41,12 @@ MODEL_ID = "qwen3-embedding-0.6b"
 
 
 @pytest.fixture
-def live_env(db_session, tmp_path):
+def live_env(db_session, tmp_path, cleanup):
     # Artifact root must be a real directory: passing a bare hex string made
     # ArtifactStore create junk top-level dirs in the repo root every run.
     records = records_mod.Records(db_session, tmp_path / "artifacts")
     ws = records.create_workspace(f"step14-inc2-live-{uuid.uuid4().hex[:8]}")
+    cleanup.add_workspace(ws)
     src = records.create_source(ws, connector_type="local", endpoint="file://f")
     prov = LlamaCppEmbeddingProvider(model=MODEL_ID)
     # Pin a fresh 1024-dim active profile so active_profile() resolves to one

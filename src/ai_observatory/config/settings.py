@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,6 +44,12 @@ class ApplicationSection(_Section):
     bind_host: str = "127.0.0.1"
     port: int = Field(default=8400, ge=1, le=65535)
     hosted_inference_enabled: bool = False
+    # Local-console bootstrap default (POST /api/session/local): when several
+    # workspaces exist, this is the one the no-arg call resolves to. Set per
+    # deployment (e.g. by ops/serve_gui.py) so the GUI connects with zero
+    # typing. Unset = ambiguous bootstrap 409s and the caller names a
+    # workspace explicitly.
+    default_workspace_id: UUID | None = None
 
 
 class McpSection(_Section):

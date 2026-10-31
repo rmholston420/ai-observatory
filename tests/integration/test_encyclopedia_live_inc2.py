@@ -31,6 +31,8 @@ from ai_observatory.encyclopedia import (
     publish_page_version,
 )
 from ai_observatory.entities.taxonomy import assign, create_concept
+from tests.integration.conftest import delete_workspace_rows
+from tests.integration.conftest import delete_workspace_rows
 
 DB_URL = os.environ.get("AIO_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="AIO_DATABASE_URL not set")
@@ -47,7 +49,11 @@ def env():
     ws = records.create_workspace(f"step17-enc2-live-{uuid.uuid4().hex[:6]}")
     source = records.create_source(ws, connector_type="local", endpoint="file://live")
     yield records, session, ws, source
+    # Private committed session: a bare rollback is a no-op for committed
+    # rows, so delete the scratch workspace explicitly (FK-safe order).
     session.rollback()
+    delete_workspace_rows(session, ws.id)
+    session.commit()
     session.close()
     engine.dispose()
 

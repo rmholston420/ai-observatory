@@ -16,16 +16,19 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import Body, FastAPI, Header, HTTPException, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ai_observatory import __version__
 from ai_observatory.api.ops import create_ops_router
 from ai_observatory.auth.evidence_gate import EvidenceGate
+from ai_observatory.auth import service as authsvc
 from ai_observatory.auth.service import AuthError
 from ai_observatory.config import get_settings
 from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
@@ -37,12 +40,28 @@ from ai_observatory.db.engine import (
     make_session_factory,
     session_scope,
 )
-from ai_observatory.db.models import WorkspaceModel
+from ai_observatory.db.models import (
+    PrincipalModel,
+    PrincipalTokenModel,
+    WorkspaceModel,
+)
 from ai_observatory.health import liveness, readiness
 from ai_observatory.pipeline.search import search_blocks
 from ai_observatory.retrieval.embeddings import build_embedding_provider
 
 _BEARER_PREFIX = "Bearer "
+
+
+def _is_loopback_client(request: Request) -> bool:
+    """True when the request's peer address is a loopback (127.0.0.1 / ::1).
+
+    The ops API binds to loopback only, so this is the trust boundary for the
+    local-session bootstrap endpoint: anything that reaches the API is, in a
+    correctly configured deployment, the local machine. A remote peer (e.g. a
+    leaked port-forward) is refused at the bootstrap, not authenticated.
+    """
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1", "localhost")
 
 
 def _extract_bearer(authorization: str | None) -> str:
@@ -292,6 +311,106 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(create_ops_router())
+
+    @app.post("/api/session/local")
+    def local_session(
+        request: Request,
+        workspace_id: uuid.UUID | None = Query(default=None),
+    ) -> dict[str, object]:
+        """Local-console bootstrap: issue a full-scope token, loopback-only.
+
+        The ops API binds to ``127.0.0.1`` only (see ``ops/serve_gui.py``) and
+        the GUI is served from the same origin, so any caller of this endpoint
+        is, by definition, the local machine's operator. That makes a
+        loopback-gated bootstrap a sound trust boundary: it hands the local
+        owner a full-scope capability token with zero credential entry.
+
+        ``workspace_id`` is optional: when omitted the endpoint resolves the
+        workspace automatically — the sole workspace when exactly one exists,
+        the configured ``application.default_workspace_id`` when that setting
+        names an existing workspace (a deployment-level choice, set by
+        ``ops/serve_gui.py`` for the live console), and a 409 otherwise
+        (callers must then name one explicitly); 404 when there is none.
+
+        The returned token is still a first-class hashed, audited capability
+        token (spec §23) — stored only as a SHA-256 hash, revocable, and
+        scoped per workspace. It is NOT a bypass of the evidence gate or the
+        deny-by-default core; it is an operator-privileged token issued to the
+        ``local-console`` principal (an administrator kind). Every issue and
+        every subsequent use is audited.
+
+        Security: refuses (403) any request whose client host is not a
+        loopback address (127.0.0.1 / ::1), so a remote caller — even one that
+        reached this port via port-forward or misconfiguration — cannot mint
+        tokens.
+        """
+        if not _is_loopback_client(request):
+            raise HTTPException(
+                status_code=403,
+                detail="local session bootstrap is loopback-only",
+            )
+        with _db_session() as (_engine, session):
+            if workspace_id is not None:
+                workspace = session.get(WorkspaceModel, workspace_id)
+                if workspace is None:
+                    raise HTTPException(status_code=404, detail="workspace not found")
+            else:
+                rows = session.scalars(select(WorkspaceModel)).all()
+                if len(rows) == 0:
+                    raise HTTPException(status_code=404, detail="no workspace exists")
+                if len(rows) == 1:
+                    workspace = rows[0]
+                else:
+                    default_id = get_settings().application.default_workspace_id
+                    workspace = session.get(WorkspaceModel, default_id) if default_id else None
+                    if workspace is None:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="multiple workspaces exist; pass workspace_id explicitly",
+                        )
+
+            # Find or create the dedicated local-console principal (idempotent:
+            # keyed on display_name within the workspace).
+            principal = session.scalar(
+                select(PrincipalModel).where(
+                    PrincipalModel.workspace_id == workspace.id,
+                    PrincipalModel.display_name == "local-console",
+                )
+            )
+            if principal is None:
+                principal = PrincipalModel(
+                    workspace_id=workspace.id,
+                    kind="administrator",
+                    display_name="local-console",
+                    active=True,
+                )
+                session.add(principal)
+                session.flush()
+
+            # Revoke any previous local-console tokens so the issued set stays
+            # bounded (we rotate on each issue; old ones stop working).
+            prior = session.scalars(
+                select(PrincipalTokenModel).where(
+                    PrincipalTokenModel.principal_id == principal.id,
+                    PrincipalTokenModel.revoked_at.is_(None),
+                )
+            ).all()
+            for row in prior:
+                row.revoked_at = datetime.now(UTC)
+
+            token = authsvc.mint_token(
+                session,
+                principal,
+                list(authsvc.ALLOWED_SCOPES),
+                expires_in=None,  # non-expiring; revocable on demand
+            )
+
+        return {
+            "workspace_id": str(workspace.id),
+            "token": token.raw,
+            "scopes": token.scopes,
+            "principal": "local-console",
+        }
 
     return app
 

@@ -271,6 +271,34 @@ body {
   border-color: #58a6ff;
 }
 
+.ops-connect {
+  align-self: flex-end;
+  background: #1f6feb;
+  color: #ffffff;
+  border: 1px solid #1f6feb;
+  border-radius: 6px;
+  padding: 0.4rem 1rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ops-connect:hover:not(:disabled) {
+  background: #388bfd;
+  border-color: #388bfd;
+}
+
+.ops-connect:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ops-connect-error {
+  margin: 0.25rem 0 0.5rem 1.5rem;
+  font-size: 0.8rem;
+  color: #f85149;
+}
+
 .ops-field input:focus-visible,
 .btn:focus-visible,
 .nav-item:focus-visible,

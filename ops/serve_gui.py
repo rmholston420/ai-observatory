@@ -24,6 +24,14 @@ url = subprocess.run(
 ).stdout.strip()
 os.environ["AIO_DATABASE_URL"] = url
 
+# Zero-typing bootstrap default: the workspace a no-arg POST /api/session/local
+# resolves to when several workspaces exist (ApplicationSection
+# .default_workspace_id). Override with AIO_APPLICATION__DEFAULT_WORKSPACE_ID.
+os.environ.setdefault(
+    "AIO_APPLICATION__DEFAULT_WORKSPACE_ID",
+    "ffa934e8-d724-48f3-b9c9-329a61c99077",  # research KB ("step15-live")
+)
+
 import uvicorn  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 

@@ -22,6 +22,7 @@ from ai_observatory.api.app import create_app
 from ai_observatory.auth.service import mint_token
 from ai_observatory.claims.ledger import add_assertion, create_claim, record_evidence
 from ai_observatory.db import Records
+from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.db.models import (
     ContentBlockModel,
     DocumentModel,
@@ -93,7 +94,11 @@ def env(tmp_path):
     token = mint_token(session, principal, ["evidence:read", "claims:mutate"]).raw
     session.commit()
     yield records, session, workspace, block, token
+    # Private committed session: bare rollback is a no-op for committed rows;
+    # delete the scratch workspace explicitly (FK-safe order).
     session.rollback()
+    delete_workspace_rows(session, workspace.id)
+    session.commit()
     session.close()
     engine.dispose()
 

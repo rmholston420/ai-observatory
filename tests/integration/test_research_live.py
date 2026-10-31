@@ -18,6 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from ai_observatory.db import Records
+from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.research import (
     NOVELTY_UNKNOWN,
     HypothesisError,
@@ -44,7 +45,11 @@ def env(tmp_path):
     records = Records(session, tmp_path / "artifacts")
     workspace = records.create_workspace(f"step19-live-{uuid.uuid4().hex[:8]}")
     yield records, session, workspace
+    # Private committed session: bare rollback is a no-op for committed rows;
+    # delete the scratch workspace explicitly (FK-safe order).
     session.rollback()
+    delete_workspace_rows(session, workspace.id)
+    session.commit()
     session.close()
     engine.dispose()
 

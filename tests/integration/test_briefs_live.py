@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from ai_observatory.briefs import build_daily_brief
 from ai_observatory.claims import add_assertion, create_claim, record_evidence, record_status
 from ai_observatory.db import Records
+from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.db.models import (
     ConnectorStateModel,
     ContentBlockModel,
@@ -44,7 +45,11 @@ def env(tmp_path):
     workspace = records.create_workspace(f"step18-inc1-live-{uuid.uuid4().hex[:8]}")
     source = records.create_source(workspace, connector_type="local", endpoint="file://live-daily")
     yield records, session, workspace, source
+    # Private committed session: bare rollback is a no-op for committed rows;
+    # delete the scratch workspace explicitly (FK-safe order).
     session.rollback()
+    delete_workspace_rows(session, workspace.id)
+    session.commit()
     session.close()
     engine.dispose()
 

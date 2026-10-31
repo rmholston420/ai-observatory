@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import OverviewView from './OverviewView'
 import ClaimsView from './ClaimsView'
 import EvidenceView from './EvidenceView'
@@ -138,13 +138,16 @@ export function SectionCard({ title, children }: { title: string; children: Reac
  * the active view. Backend readiness is rendered by the app's ReadinessPanel
  * (single source, so the UI shows exactly one live status).
  *
- * Local-console convenience (post-Step 20): the GUI only ever talks to the
- * backend on the same origin (127.0.0.1), so the workspace ID and token are
- * remembered in this browser's localStorage and pre-filled on load. A one-click
- * "Forget" button clears them immediately; `?ws=<uuid>` in the URL pre-fills
- * just the workspace (a token in a URL would land in history, so it is not
- * auto-filled from the URL — only localStorage). The token is never rendered
- * as visible DOM text (type=password), same as before.
+ * Local-console access (spec §23 UX): the GUI only ever talks to the backend
+ * on the same origin (127.0.0.1), and the server exposes a loopback-gated
+ * bootstrap (POST /api/session/local) that mints a full-scope token for the
+ * local owner. So the normal flow is zero-typing: enter the workspace ID
+ * once (remembered in localStorage), click **Connect**, done — the token is
+ * issued by the server, not typed by you. Manual token paste remains as a
+ * fallback for remote/other-machine use. `?ws=<uuid>` in the URL pre-fills
+ * the workspace; a token in a URL would land in history, so tokens are never
+ * auto-filled from the URL. The token is never rendered as visible DOM text
+ * (type=password).
  */
 const STORAGE_WS = 'aio.workspaceId'
 const STORAGE_TOKEN = 'aio.token'
@@ -161,11 +164,60 @@ function loadRemembered(): { ws: string; token: string } {
   }
 }
 
+/** Ask the same-origin server for a local-owner session (loopback-gated).
+ *
+ * An empty `workspaceId` asks the server to auto-resolve the sole workspace. */
+async function requestLocalSession(workspaceId: string): Promise<{
+  workspaceId: string
+  token: string
+}> {
+  const qs = workspaceId.length > 0 ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''
+  const resp = await fetch(`/api/session/local${qs}`, { method: 'POST' })
+  if (!resp.ok) {
+    const detail = (await resp.json().catch(() => ({})))?.detail
+    throw new Error(typeof detail === 'string' ? detail : `HTTP ${resp.status}`)
+  }
+  const body = (await resp.json()) as { workspace_id?: string; token?: string }
+  if (!body.token || !body.workspace_id) throw new Error('server returned no session')
+  return { workspaceId: body.workspace_id, token: body.token }
+}
+
 export default function OpsShell({ children }: { children: ReactNode }) {
   const remembered = useMemo(loadRemembered, [])
   const [workspaceId, setWorkspaceIdRaw] = useState(remembered.ws)
   const [token, setTokenRaw] = useState(remembered.token)
   const [active, setActive] = useState<ViewId>('overview')
+  const [connecting, setConnecting] = useState(false)
+  const [connectError, setConnectError] = useState('')
+  const autoTried = useRef(false)
+
+  // Zero-typing first load: if this browser has no stored session, ask the
+  // same-origin (loopback-gated) bootstrap for one — it auto-resolves the
+  // single workspace. Runs once; a failure just surfaces in the manual flow.
+  useEffect(() => {
+    if (autoTried.current) return
+    autoTried.current = true
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('ws') || remembered.ws || remembered.token) return
+    try {
+      requestLocalSession('')
+        .then(({ workspaceId: ws, token: issued }) => {
+          setWorkspaceIdRaw(ws)
+          setTokenRaw(issued)
+          try {
+            window.localStorage.setItem(STORAGE_WS, ws)
+            window.localStorage.setItem(STORAGE_TOKEN, issued)
+          } catch {
+            /* private mode — in-memory only */
+          }
+        })
+        .catch(() => {
+          /* manual entry still works below */
+        })
+    } catch {
+      /* fetch unavailable — manual entry below */
+    }
+  }, [])
 
   const setWorkspaceId = (v: string) => {
     setWorkspaceIdRaw(v)
@@ -193,6 +245,24 @@ export default function OpsShell({ children }: { children: ReactNode }) {
       window.localStorage.removeItem(STORAGE_TOKEN)
     } catch {
       /* already absent */
+    }
+  }
+
+  const connect = async () => {
+    setConnecting(true)
+    setConnectError('')
+    try {
+      const issued = await requestLocalSession(workspaceId)
+      setWorkspaceIdRaw(issued.workspaceId)
+      setToken(issued.token)
+    } catch (err) {
+      setConnectError(
+        err instanceof Error
+          ? `Could not get a local session: ${err.message}`
+          : 'Could not get a local session.',
+      )
+    } finally {
+      setConnecting(false)
     }
   }
 
@@ -242,7 +312,22 @@ export default function OpsShell({ children }: { children: ReactNode }) {
             forget
           </button>
         ) : null}
+        <button
+          type="button"
+          className="nav-item ops-connect"
+          onClick={connect}
+          disabled={connecting}
+          aria-busy={connecting}
+          title="Ask this machine's server for a full-access session — no token to type"
+        >
+          {connecting ? 'connecting…' : 'connect'}
+        </button>
       </form>
+      {connectError.length > 0 ? (
+        <p role="alert" className="ops-connect-error">
+          {connectError}
+        </p>
+      ) : null}
 
       <nav className="ops-nav" aria-label="Views">
         <ul>
@@ -264,7 +349,7 @@ export default function OpsShell({ children }: { children: ReactNode }) {
 
       <main className="ops-main" aria-label={activeItem.label}>
         {workspaceId.length === 0 || token.length === 0 ? (
-          <ViewEmpty label="Enter a workspace ID and token above to load this view." />
+          <ViewEmpty label="Enter the workspace ID above, then click Connect — the server issues the token. (Or paste a token manually.)" />
         ) : (
           <ViewHost active={active} workspaceId={workspaceId} token={token} />
         )}
