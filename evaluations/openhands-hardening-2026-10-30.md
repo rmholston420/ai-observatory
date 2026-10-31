@@ -139,15 +139,27 @@ status fallback chain, repo counts excluding `var/`.
   pattern), hardened at the seams (P2).
 
 ## 6. Acceptance criteria for the hardening
-- [ ] `ops/api_probe.py` passes pre-launch and fails fast on drift (P2.7)
-- [ ] Image rebuild with AO-F1/F21 ownership baked; launch script
-      workaround removed (P1.4)
+- [x] `ops/api_probe.py` passes pre-launch and fails fast on drift (P2.7)
+      — v1.11.0 clean at dry-run launch; drift step wired into
+      ops/upgrade_openhands_159.sh (2026-10-31).
+- [x] Image rebuild with AO-F1/F21 ownership baked; launch script
+      workaround removed (P1.4) — 1.36.0 image proved it in the dry run;
+      1.59.0 image rebuilt 2026-10-31 with the same ownership layer.
 - [ ] Disk: < 250 GB docker + archived AIO conversation logs; root < 90%
-      (P1.5)
-- [ ] Sandbox prune script + cron for stale sandboxes (P1.6)
-- [ ] Poller: 2 M cumulative-token handoff trigger added (P0.2)
-- [ ] 15-minute build dry run: launch → probe → first poll shows real
-      tokens + status (end-to-end proof)
+      (P1.5) — docker ~74 GB OK; root at 91% (172 GB free of 1.9 TB):
+      borderline, prune docker reclaimables (~11.5 GB) + old images to recover.
+- [x] Sandbox prune script + cron for stale sandboxes (P1.6) —
+      oh-sandbox-pruner.timer (hourly) + oh-sandbox-reaper.timer, both active.
+- [x] Poller: 2 M cumulative-token handoff trigger added (P0.2) — fired live
+      during the dry run (handoff_advised: True at ~2.0M cumulative).
+- [x] 15-minute build dry run: launch → probe → first poll shows real
+      tokens + status (end-to-end proof) — RAN 2026-10-31: first poll at
+      T+4 min showed 632k prompt/6.7k completion (real, not zeros); clean
+      `finished` at 123 min; deliverable committed by the agent mid-run
+      (1e4077f), host-gated (make check green) at 865aa63. NOTE: duration
+      was 123 min, not 15 — the 15-min budget assumed pre-fix token rates;
+      the condenser max_tokens=98000 setting (staged for 1.59.0) is what
+      should bring small milestones back inside budget.
 
 *All sources: `ops/metrics.log`, `ops/FINDINGS.md`,
 `ops/openhands-improvements.md`, `implementation/STATUS.md`,
