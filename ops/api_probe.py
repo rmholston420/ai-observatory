@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """OpenHands API drift guard (AO-F11 / AO-F3 lesson).
 
-The driver (launch_milestone.py) and the poller (poll_metrics.py) depend on
-a specific set of REST endpoints, parameters, and body/response fields on the
-OpenHands app-server. This build already lost ~12 h to a guessed field name
-(AO-F11: `status` vs `execution_status`) and the whole build's token telemetry
-to endpoint drift (poller 400/500: on-disk conversation id vs UUID,
-`events` vs `events/search`).
+The driver (launch_milestone_canvas.py) and the poller (poll_metrics_canvas.py)
+depend on a specific set of REST endpoints, parameters, and body/response
+fields on the OpenHands agent-server. This build already lost ~12 h to a
+guessed field name (AO-F11: `status` vs `execution_status`) and the whole
+build's token telemetry to endpoint drift.
 
 Before every milestone launch, this guard fetches the LIVE OpenAPI spec and
 verifies that every endpoint/param the driver uses still exists with the
@@ -14,26 +13,57 @@ expected shape. Any drift fails fast with the exact delta, so a version bump
 surfaces BEFORE a conversation is started (a broken driver mid-run is
 unobservable — see the poller post-mortem).
 
+2026-10-31 cutover: the primary stack is the Agent Canvas / SDK 1.59.0
+all-in-one on :3100. That API moved to /api/conversations and requires
+X-Session-API-Key auth. The 1.36.0 monolith checklist is retained so the
+rollback path (OPENHANDS_APP=http://127.0.0.1:3000) can still be probed.
+The active checklist is auto-detected from the live spec: /api/conversations
+→ 1.59.0 surface, /api/v1/app-conversations → 1.36.0 surface.
+
 Usage:
   python3 api_probe.py            # probe live; exit 0 ok / 1 drift / 2 unreachable
   python3 api_probe.py --json     # machine-readable result
-Exit codes are importable: launch_milestone.py calls probe_api() and refuses
-to launch on drift.
+Exit codes are importable: launch_milestone_canvas.py calls probe_api() and
+refuses to launch on drift.
 """
 import json
 import os
+import subprocess
 import sys
+import urllib.error
 import urllib.request
 
-APP = os.environ.get("OPENHANDS_APP", "http://127.0.0.1:3100")  # 2026-10-31 cutover: :3100 canvas is the primary stack; legacy :3000 retired (pass OPENHANDS_APP=http://127.0.0.1:3000 to probe the stopped monolith)
+APP = os.environ.get("OPENHANDS_APP", "http://127.0.0.1:3100")
 SPEC_URL = APP + "/openapi.json"
+API_KEY_PATH = os.path.expanduser("~/.openhands-canvas/agent-canvas/api-key.txt")
 
-# The exact API surface the AIO driver + poller depend on. Each entry is
 # (method, path, required_path_params, required_query_params, body_fields,
-#  response_must_have). response_must_have is checked against a live sample
-# response when the endpoint is GET (the field that AO-F11 taught us about).
-REQUIRED = [
-    # --- launch_milestone.py ---
+#  response_must_have)
+REQUIRED_V159 = [
+    # --- launch_milestone_canvas.py ---
+    ("POST", "/api/conversations",
+     [], [],
+     ["workspace", "agent_settings", "initial_message", "tags"], None),
+    ("GET", "/api/conversations",
+     [], ["ids"],
+     None, None),
+    ("GET", "/api/conversations/search",
+     [], ["limit"],
+     None, None),
+    ("POST", "/api/conversations/{conversation_id}/events",
+     ["conversation_id"], [],
+     ["role", "content", "run"], None),
+    # --- poll_metrics_canvas.py ---
+    ("GET", "/api/conversations/{conversation_id}",
+     ["conversation_id"], [], None, None),
+    ("GET", "/api/conversations/{conversation_id}/events/search",
+     ["conversation_id"], ["limit", "sort_order"], None, None),
+    ("GET", "/api/conversations/{conversation_id}/events/count",
+     ["conversation_id"], [], None, None),
+]
+
+REQUIRED_V136 = [
+    # --- launch_milestone.py (legacy monolith) ---
     ("POST", "/api/v1/app-conversations",
      [], [],
      ["initial_message", "title"], None),
@@ -56,14 +86,27 @@ REQUIRED = [
      [], ["sandbox_id__eq"], None, None),
 ]
 
-# A response field that MUST exist on the conversation list item, with its
-# known (possibly null) value. AO-F11: the item has `execution_status` and
-# `sandbox_status`, NOT `status`.
-CONVERSATION_ITEM_FIELDS = ["id", "sandbox_id", "execution_status", "sandbox_status"]
+# Response fields that MUST exist on a conversation item — the field AO-F11
+# taught us about is `execution_status`, never `status`.
+ITEM_FIELDS_V159 = ["id", "execution_status"]
+ITEM_FIELDS_V136 = ["id", "sandbox_id", "execution_status", "sandbox_status"]
+
+
+def _auth_headers():
+    try:
+        key = subprocess.run(
+            ["sudo", "cat", API_KEY_PATH], capture_output=True, text=True, timeout=15
+        ).stdout.strip()
+        if key:
+            return {"X-Session-API-Key": key}
+    except Exception:
+        pass
+    return {}
 
 
 def _get(url, timeout=30):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+    req = urllib.request.Request(url, headers=_auth_headers())
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode()
 
 
@@ -75,10 +118,19 @@ def load_spec():
     return version, paths
 
 
-def check_spec(paths):
+def detect_surface(paths):
+    """1.59.0 canvas surface vs 1.36.0 monolith surface, from the live spec."""
+    if any(p.startswith("/api/conversations") for p in paths):
+        return "1.59"
+    if any("/api/v1/app-conversations" in p for p in paths):
+        return "1.36"
+    return "unknown"
+
+
+def check_spec(paths, required):
     """Return (ok: bool, issues: list[str])."""
     issues = []
-    for method, path, path_params, query_params, body_fields, _resp in REQUIRED:
+    for method, path, path_params, query_params, body_fields, _resp in required:
         ep = paths.get(path)
         if not ep:
             issues.append(f"MISSING endpoint {method} {path}")
@@ -87,25 +139,22 @@ def check_spec(paths):
         if not op:
             issues.append(f"MISSING method {method} on {path} (has {list(ep)})")
             continue
-        # path params
         have_pp = {p.get("name") for p in op.get("parameters", [])
                    if p.get("in") == "path"}
         for pp in path_params:
             if pp not in have_pp:
                 issues.append(f"MISSING path param {pp} on {method} {path} (has {sorted(have_pp)})")
-        # query params
         have_qp = {p.get("name") for p in op.get("parameters", [])
                    if p.get("in") == "query"}
         for qp in query_params:
             if qp not in have_qp:
                 issues.append(f"MISSING query param {qp} on {method} {path} (has {sorted(have_qp)})")
-        # body fields (POST) — check the request schema declares them
         if body_fields:
             schema = (op.get("requestBody") or {}).get("content", {})
             props = {}
             for ct in schema.values():
                 ref = (ct.get("schema") or {})
-                props = _resolve_props(ref, paths, _resolve_root)
+                props = _resolve_props(ref)
                 if props:
                     break
             if props:
@@ -113,15 +162,10 @@ def check_spec(paths):
                     if bf not in props:
                         issues.append(
                             f"MISSING body field {bf} on {method} {path} (schema has {sorted(props)[:12]})")
-            # if no resolvable props, skip (spec may use oneOf/allOf we don't chase)
     return (not issues), issues
 
 
-def _resolve_root(name, paths):
-    return name
-
-
-def _resolve_props(schema, paths, _):
+def _resolve_props(schema):
     """Best-effort: pull declared property names from an (possibly $ref'd)
     schema object. Returns {} if it can't be resolved to a plain object."""
     seen = 0
@@ -129,53 +173,68 @@ def _resolve_props(schema, paths, _):
         if "properties" in schema:
             return set(schema["properties"].keys())
         if "$ref" in schema:
-            ref = schema["$ref"]
-            # #/components/schemas/Foo -> look it up in the passed spec
-            return {}  # handled by caller via components below
+            return {}  # spec-level refs are not chased; presence check only
         if "allOf" in schema:
-            props = set()
+            props: set = set()
             for sub in schema["allOf"]:
-                props |= _resolve_props(sub, paths, None)
+                p = _resolve_props(sub)
+                if isinstance(p, set):
+                    props |= p
             return props
         if "oneOf" in schema:
             props = set()
             for sub in schema["oneOf"]:
-                props |= _resolve_props(sub, paths, None)
+                p = _resolve_props(sub)
+                if isinstance(p, set):
+                    props |= p
             return props
         seen += 1
     return {}
 
 
-def check_live_fields():
-    """Verify the conversation item actually carries the fields the driver
-    reads (AO-F11). Returns (ok, issues)."""
+def check_live_fields(surface):
+    """Verify a live conversation item carries the fields the driver reads
+    (AO-F11). Returns (ok, issues)."""
+    sample_paths = {
+        "1.59": "/api/conversations/search?limit=1",
+        "1.36": "/api/v1/app-conversations/search?limit=1",
+    }
     issues = []
     try:
-        raw = _get(APP + "/api/v1/app-conversations/search?limit=1", timeout=30)
+        raw = _get(APP + sample_paths[surface], timeout=30)
         data = json.loads(raw)
-        items = data.get("items") or []
+        items = data.get("items") or data if isinstance(data, dict) else data
+        items = [x for x in items if isinstance(x, dict)]
     except Exception as e:
-        return False, [f"could not sample /app-conversations/search: {e}"]
+        return False, [f"could not sample {sample_paths[surface]}: {e}"]
     if not items:
         return True, []  # empty workspace — nothing to check, not a drift
     item = items[0]
-    for f in CONVERSATION_ITEM_FIELDS:
+    fields = ITEM_FIELDS_V159 if surface == "1.59" else ITEM_FIELDS_V136
+    for f in fields:
         if f not in item:
             issues.append(f"conversation item missing field '{f}' (has {sorted(item)[:15]})")
     return (not issues), issues
 
 
 def probe_api():
-    """Full probe. Returns dict {ok, version, issues:[...]}. Never raises."""
+    """Full probe. Returns dict {ok, version, surface, issues:[...]}. Never raises."""
     try:
         version, paths = load_spec()
     except Exception as e:
-        return {"ok": False, "version": "unreachable",
+        return {"ok": False, "version": "unreachable", "surface": "unknown",
                 "issues": [f"cannot fetch {SPEC_URL}: {type(e).__name__}: {e}"]}
-    ok_spec, issues_spec = check_spec(paths)
-    ok_live, issues_live = check_live_fields()
+    surface = detect_surface(paths)
+    if surface == "unknown":
+        return {"ok": False, "version": version, "surface": surface,
+                "issues": ["unrecognized API surface: no /api/conversations and no "
+                           "/api/v1/app-conversations in the live spec"]}
+    required = REQUIRED_V159 if surface == "1.59" else REQUIRED_V136
+    ok_spec, issues_spec = check_spec(paths, required)
+    ok_live, issues_live = check_live_fields(surface)
     issues = issues_spec + issues_live
-    return {"ok": ok_spec and ok_live, "version": version, "issues": issues}
+    return {"ok": ok_spec and ok_live, "version": version, "surface": surface,
+            "issues": issues}
 
 
 def main():
@@ -184,7 +243,7 @@ def main():
     if as_json:
         print(json.dumps(res, indent=2))
     else:
-        print(f"API probe: version={res['version']} ok={res['ok']}")
+        print(f"API probe: version={res['version']} surface={res.get('surface')} ok={res['ok']}")
         if res["ok"]:
             print("  all driver endpoints present; conversation item fields intact")
         else:
