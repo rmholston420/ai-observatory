@@ -940,6 +940,7 @@ def _probe_embedder_outage(factory: sessionmaker[Session], artifact_root: Path) 
         """An embedder whose endpoint is down: every call raises."""
 
         dimension = 1024
+        max_doc_chars: int | None = 4000
 
         def embed_query(self, text: str) -> list[float]:
             raise ConnectionError("connect to 172.17.0.1:8091 refused (embedder outage)")

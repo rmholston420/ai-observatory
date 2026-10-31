@@ -17,12 +17,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from tests.integration.conftest import delete_workspace_rows
 
 from ai_observatory.api.app import create_app
 from ai_observatory.auth.service import mint_token
 from ai_observatory.claims.ledger import add_assertion, create_claim, record_evidence
 from ai_observatory.db import Records
-from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.db.models import (
     ContentBlockModel,
     DocumentModel,

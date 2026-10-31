@@ -163,14 +163,12 @@ def build_embedding_provider() -> LlamaCppEmbeddingProvider | None:
     """
     if os.environ.get("AIO_EMBEDDING_DISABLED") == "1":
         return None
-    kwargs: dict = {}
-    if (max_chars := os.environ.get("AIO_EMBED_MAX_DOC_CHARS")):
-        kwargs["max_doc_chars"] = int(max_chars)
+    max_chars = os.environ.get("AIO_EMBED_MAX_DOC_CHARS")
     return LlamaCppEmbeddingProvider(
         base_url=os.environ.get("AIO_EMBED_URL", "http://127.0.0.1:8091/v1"),
         model=os.environ.get("AIO_EMBED_MODEL", "qwen3-embedding-0.6b"),
         dimension=int(os.environ.get("AIO_EMBED_DIM", "1024")),
-        **kwargs,
+        max_doc_chars=int(max_chars) if max_chars else 4000,
     )
 
 

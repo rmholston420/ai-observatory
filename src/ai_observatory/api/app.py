@@ -27,8 +27,8 @@ from sqlalchemy.orm import Session
 
 from ai_observatory import __version__
 from ai_observatory.api.ops import create_ops_router
-from ai_observatory.auth.evidence_gate import EvidenceGate
 from ai_observatory.auth import service as authsvc
+from ai_observatory.auth.evidence_gate import EvidenceGate
 from ai_observatory.auth.service import AuthError
 from ai_observatory.config import get_settings
 from ai_observatory.context.export import packet_fields, packet_to_json, packet_to_markdown
@@ -203,7 +203,9 @@ def create_app() -> FastAPI:
 
             try:
                 packet = build_context(
-                    session, workspace, body,
+                    session,
+                    workspace,
+                    body,
                     embedding_provider=build_embedding_provider(),
                 )
             except ContextRequestError as exc:

@@ -65,7 +65,10 @@ def build_server(
         description="Knowledge base: search, claims, evidence, context, proposals.",
     )
     register_read_tools(
-        server, identity, session_factory, limit=limit,
+        server,
+        identity,
+        session_factory,
+        limit=limit,
         embedding_provider=build_embedding_provider(),
     )
     register_proposal_tools(

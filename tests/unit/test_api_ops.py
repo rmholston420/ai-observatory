@@ -587,7 +587,7 @@ class TestOpsExperiments:
     the workspace through their proposal.
     """
 
-    def _proposal(self, db: Session, workspace_id) -> "ExperimentProposalModel":
+    def _proposal(self, db: Session, workspace_id) -> ExperimentProposalModel:
         p = ExperimentProposalModel(
             workspace_id=workspace_id,
             baseline={"latency_ms": 100},

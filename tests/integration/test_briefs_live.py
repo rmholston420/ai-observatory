@@ -15,11 +15,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
+from tests.integration.conftest import delete_workspace_rows
 
 from ai_observatory.briefs import build_daily_brief
 from ai_observatory.claims import add_assertion, create_claim, record_evidence, record_status
 from ai_observatory.db import Records
-from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.db.models import (
     ConnectorStateModel,
     ContentBlockModel,

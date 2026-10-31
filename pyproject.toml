@@ -57,6 +57,11 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
 [tool.ruff.lint.isort]
 known-first-party = ["ai_observatory"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI/Starlette dependency injection: Query/Body/Form/etc. in defaults is
+# the idiomatic pattern (B008 false positive).
+extend-immutable-calls = ["fastapi.Query", "fastapi.Path", "fastapi.Header", "fastapi.Body", "fastapi.Form", "fastapi.File", "fastapi.Depends"]
+
 [tool.mypy]
 python_version = "3.12"
 mypy_path = "src"

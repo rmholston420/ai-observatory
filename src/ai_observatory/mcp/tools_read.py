@@ -158,9 +158,7 @@ def register_read_tools(
             try:
                 ws = _ws(sess, workspace_id)
                 enforce(identity, "evidence:read")
-                result = hybrid_search(
-                    sess, ws, query, top_k=top_k, provider=embedding_provider
-                )
+                result = hybrid_search(sess, ws, query, top_k=top_k, provider=embedding_provider)
                 hits = [
                     {
                         "key": h.key,

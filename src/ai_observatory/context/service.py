@@ -296,8 +296,11 @@ def build_context(
     ranked: list[tuple[int, Any]] = []  # (rank, assertion)
     if req.question is not None:
         result = hybrid_search(
-            session, workspace, req.question,
-            top_k=req.max_hits, provider=embedding_provider,
+            session,
+            workspace,
+            req.question,
+            top_k=req.max_hits,
+            provider=embedding_provider,
         )
         seen: set[uuid.UUID] = set()
         for hit in result.as_dict()["hits"]:

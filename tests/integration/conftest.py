@@ -99,10 +99,7 @@ def delete_workspace_rows(session: Session, ws_id: uuid.UUID) -> None:
         if "workspace_id" not in pt.columns:
             continue
         id_sets[(pname, pcol)] = {
-            row[0]
-            for row in session.execute(
-                select(pt.c[pcol]).where(pt.c.workspace_id == ws_id)
-            )
+            row[0] for row in session.execute(select(pt.c[pcol]).where(pt.c.workspace_id == ws_id))
         }
 
     for name in order:

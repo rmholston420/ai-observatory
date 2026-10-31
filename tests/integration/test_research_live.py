@@ -16,9 +16,9 @@ from typing import Any
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from tests.integration.conftest import delete_workspace_rows
 
 from ai_observatory.db import Records
-from tests.integration.conftest import delete_workspace_rows
 from ai_observatory.research import (
     NOVELTY_UNKNOWN,
     HypothesisError,

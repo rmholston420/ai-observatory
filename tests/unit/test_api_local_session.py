@@ -126,9 +126,7 @@ def test_non_loopback_peer_is_403_and_mints_nothing(
 # --- the business path ------------------------------------------------------
 
 
-def test_local_session_issues_full_scope_token_that_works(
-    client: TestClient, db: Session
-) -> None:
+def test_local_session_issues_full_scope_token_that_works(client: TestClient, db: Session) -> None:
     ws_id = _workspace(db)
     resp = client.post(f"/api/session/local?workspace_id={ws_id}")
     assert resp.status_code == 200
@@ -148,7 +146,9 @@ def test_local_session_issues_full_scope_token_that_works(
     assert overview.status_code == 200
 
 
-def test_local_session_creates_administrator_principal_once(db: Session, client: TestClient) -> None:
+def test_local_session_creates_administrator_principal_once(
+    db: Session, client: TestClient
+) -> None:
     ws_id = _workspace(db)
     client.post(f"/api/session/local?workspace_id={ws_id}")
     client.post(f"/api/session/local?workspace_id={ws_id}")

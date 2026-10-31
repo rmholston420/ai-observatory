@@ -14,6 +14,7 @@ import uuid
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
+from tests.integration.conftest import delete_workspace_rows
 
 from ai_observatory.db import Records
 from ai_observatory.db.models import (
@@ -31,8 +32,6 @@ from ai_observatory.encyclopedia import (
     publish_page_version,
 )
 from ai_observatory.entities.taxonomy import assign, create_concept
-from tests.integration.conftest import delete_workspace_rows
-from tests.integration.conftest import delete_workspace_rows
 
 DB_URL = os.environ.get("AIO_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="AIO_DATABASE_URL not set")

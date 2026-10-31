@@ -1111,8 +1111,7 @@ def create_ops_router() -> APIRouter:
                 # The proposal row carries no free-text title (spec §21.6
                 # defines baseline/intervention/metrics, not a title); render
                 # the decision rule, else the intervention's first key.
-                "title": p.decision_rule
-                or str(next(iter(p.intervention or {}), "experiment")),
+                "title": p.decision_rule or str(next(iter(p.intervention or {}), "experiment")),
                 "baseline": p.baseline,
                 "intervention": p.intervention,
                 "workload": p.workload,

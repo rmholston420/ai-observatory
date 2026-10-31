@@ -17,12 +17,12 @@ tests/integration/test_retrieval_live.py.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 import httpx
 import pytest
 from sqlalchemy.orm import Session
-
 from tests.db_helpers import make_sqlite_engine
 
 from ai_observatory.context import service as ctx_service
@@ -155,7 +155,9 @@ def db() -> Iterator[Session]:
         engine.dispose()
 
 
-def test_kb_search_forwards_embedding_provider(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_kb_search_forwards_embedding_provider(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
     ws = WorkspaceModel(id=uuid.uuid4(), name="dense-ws")
     db.add(ws)
     db.commit()
@@ -188,7 +190,9 @@ def test_kb_search_forwards_embedding_provider(db: Session, monkeypatch: pytest.
     assert seen["top_k"] == 3
 
 
-def test_kb_search_without_provider_stays_lexical(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_kb_search_without_provider_stays_lexical(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
     ws = WorkspaceModel(id=uuid.uuid4(), name="dense-ws2")
     db.add(ws)
     db.commit()
@@ -275,7 +279,9 @@ def test_build_context_forwards_provider(ctx_env, monkeypatch: pytest.MonkeyPatc
     assert packet is not None
 
 
-def test_build_context_without_provider_is_lexical_only(ctx_env, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_context_without_provider_is_lexical_only(
+    ctx_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
     records, db, ws, profile_name = ctx_env
     seen: dict[str, Any] = {}
 
