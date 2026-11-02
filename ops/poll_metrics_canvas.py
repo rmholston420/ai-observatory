@@ -39,11 +39,45 @@ WATCHDOG_MAX_NUDGES = 1
 CUM_PROMPT_HANDOFF_TOKENS = 2_000_000
 ZERO_DELIVERABLE_MAX_ESCALATIONS = 3
 
+# AO-F18 stall watchdog (host-side, authoritative): a run whose per-turn
+# tokens, completion tokens, AND latest event timestamp all stop changing is
+# idling (dryrun-e2e evidence: 2h+ of zero-delta polls). Grace -> nudge ->
+# escalate -> mark stalled=True for the supervisor to hand off to a fresh
+# conversation. The canvas 'finished' signal is NOT trusted (AO-F14).
+COMPACT_THRESHOLD = 0.70 * SLOT_WALL_TOKENS  # ~68,813: condense BEFORE the 80% wall
+COMPACT_MAX_NUDGES = 2
+STALL_GRACE_S = 15 * 60
+STALL_ESCALATE_S = 30 * 60
+STALL_DEAD_S = 45 * 60
+
+COMPACT_NUDGE = (
+    "Context budget early warning: you are past 70% of the slot limit. "
+    "CONDENSE NOW: 1) stop re-reading large files, 2) commit ALL current "
+    "work (`git add -A && git commit -m \"<what you did>\"`), 3) write a "
+    "one-paragraph state summary, 4) continue in smaller steps. Do not wait "
+    "for the 80% wall — it means the conversation is poisoned."
+)
+
 WATCHDOG_NUDGE = (
     "Context budget watchdog: your context is over 80% of the slot limit. "
     "Immediately: 1) stop reading files, 2) run `git add -A && git commit "
     "-m \"<what you did>\"` to commit ALL current work, 3) stop. A partial "
     "'committed this far' result is accepted; an empty diff is a failure."
+)
+
+STALL_NUDGE_1 = (
+    "Stall watchdog (host-side): no token or event activity for 15+ minutes "
+    "while the run is marked active. If you are waiting on a long command, "
+    "say so in one line and commit any finished work. If you are stuck, "
+    "state the exact blocker and try one different approach. Silence is a "
+    "failure."
+)
+
+STALL_NUDGE_2 = (
+    "Stall watchdog ESCALATION: still zero activity after 30 minutes. Stop "
+    "whatever you are doing. Immediately run `git add -A && git commit` to "
+    "commit all work so far, then finish the turn with a short report of "
+    "what is done and what remains. Do not start new work."
 )
 
 
@@ -180,7 +214,7 @@ def nudge(app, cid, key, text):
     return st
 
 
-def run_watchdogs(prog, app, key, status, tokens):
+def run_watchdogs(prog, app, key, status, tokens, started, latest, prev_tokens):
     lines = []
     cid = prog.get("conversation_id")
     container = prog.get("canvas_container")
@@ -192,6 +226,18 @@ def run_watchdogs(prog, app, key, status, tokens):
             json.dump(prog, f, indent=2)
 
     per_turn = int(tokens.get("per_turn_token") or 0)
+    if (
+        status in ("working", "running", "pending", "idle", "RUNNING")
+        and per_turn >= COMPACT_THRESHOLD
+        and per_turn < SLOT_WALL_TOKENS
+        and prog.get("compact_nudges", 0) < COMPACT_MAX_NUDGES
+    ):
+        rc = nudge(app, cid, key, COMPACT_NUDGE)
+        bump("compact_nudges", prog.get("compact_nudges", 0) + 1)
+        lines.append(
+            f"EARLY-COMPACT: per_turn={per_turn} >= 70% of {SLOT_WALL_TOKENS} "
+            f"-> nudge #{prog.get('compact_nudges', 1)} rc={rc}"
+        )
     if (
         status in ("working", "running", "pending", "idle", "RUNNING")
         and per_turn >= WATCHDOG_THRESHOLD * SLOT_WALL_TOKENS
@@ -208,6 +254,58 @@ def run_watchdogs(prog, app, key, status, tokens):
             f"WALL: per_turn={per_turn} hit the slot wall "
             "(AO-F13 — conversation is poisoned; needs a fresh one)"
         )
+
+    # AO-F18 stall watchdog: three independent activity signals must all be
+    # quiet (per-turn tokens unchanged, completion tokens unchanged, latest
+    # event timestamp frozen) before we call it a stall — a single long
+    # command legitimately freezes all three, so grace windows absorb it.
+    active = status in ("working", "running", "pending", "RUNNING")
+    if active and not prog.get("stalled"):
+        try:
+            ts_s = time.mktime(time.strptime(started, "%Y-%m-%dT%H:%M:%S"))
+        except Exception:
+            ts_s = None
+        if ts_s:
+            age = time.time() - ts_s
+            last_ev_ts = None
+            if isinstance(latest, dict) and latest.get("ts"):
+                try:
+                    last_ev_ts = time.mktime(
+                        time.strptime(str(latest["ts"])[:19], "%Y-%m-%dT%H:%M:%S")
+                    )
+                except Exception:
+                    last_ev_ts = None
+            anchor = max(last_ev_ts or ts_s, ts_s)
+            quiet_s = time.time() - anchor
+            prev_per_turn = prev_tokens.get("per_turn_token") if isinstance(prev_tokens, dict) else None
+            prev_completion = prev_tokens.get("completion") if isinstance(prev_tokens, dict) else 0
+            quiet = (
+                quiet_s >= STALL_GRACE_S
+                and tokens.get("completion", 0) == (prev_completion or 0)
+                and per_turn == (prev_per_turn or 0)
+                and prev_per_turn is not None
+            )
+            stall_nudges = prog.get("stall_nudges", 0)
+            if quiet and stall_nudges == 0:
+                rc = nudge(app, cid, key, STALL_NUDGE_1)
+                bump("stall_nudges", 1)
+                lines.append(
+                    f"STALL: quiet {round(quiet_s / 60)}min (age {round(age / 60)}min) "
+                    f"-> nudge #1 rc={rc}"
+                )
+            elif quiet and stall_nudges == 1 and quiet_s >= STALL_ESCALATE_S:
+                rc = nudge(app, cid, key, STALL_NUDGE_2)
+                bump("stall_nudges", 2)
+                lines.append(
+                    f"STALL-ESCALATE: quiet {round(quiet_s / 60)}min -> nudge #2 rc={rc}"
+                )
+            elif quiet_s >= STALL_DEAD_S:
+                bump("stalled", True)
+                lines.append(
+                    f"STALL-DEAD: quiet {round(quiet_s / 60)}min despite "
+                    f"{stall_nudges} nudges — stalled=True. Supervisor: seed a "
+                    "FRESH conversation from the committed tree (AO-F14/F18)."
+                )
 
     cum_prompt = int(tokens.get("prompt") or 0)
     if (
@@ -315,7 +413,7 @@ def main():
         "watchdogs": [],
         "poll_ms": int((time.time() - t0) * 1000),
     }
-    for w in run_watchdogs(prog, app, key, status, tokens):
+    for w in run_watchdogs(prog, app, key, status, tokens, started, latest, p_tu):
         row["watchdogs"].append(w)
     with open(LOG, "a") as f:
         f.write(json.dumps(row) + "\n")
