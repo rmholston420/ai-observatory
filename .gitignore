@@ -27,3 +27,4 @@ var/
 ops/*.log
 ops/poll_state*.json
 ops/progress*.json
+.coverage
