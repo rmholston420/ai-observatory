@@ -24,3 +24,6 @@ var/
 .pytest_cache/
 .venv/
 *.tsbuildinfo
+ops/*.log
+ops/poll_state*.json
+ops/progress*.json
