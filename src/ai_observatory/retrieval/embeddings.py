@@ -1,7 +1,7 @@
 """Embedding providers (spec §17, B-01).
 
 The spine's B-01 embedding lane is the local llama.cpp server at
-172.17.0.1:8091 (``qwen3-embedding-0.6b``, 1024-dim, OpenAI-compatible
+172.17.0.1:8095 (``qwen3-embedding-0.6b``, 1024-dim, OpenAI-compatible
 ``/v1/embeddings``). This module defines the provider contract the
 retrieval service consumes:
 
@@ -9,7 +9,7 @@ retrieval service consumes:
   ``embed_document``. Query and document sides may apply different
   instructions (asymmetry), so they are separate methods.
 - ``LlamaCppEmbeddingProvider`` — the real implementation over httpx.
-  No API key required for local serving; ``base_url`` points at :8091.
+  No API key required for local serving; ``base_url`` points at :8095.
 - ``StubEmbeddingProvider`` — deterministic in-process vectors for the
   offline (non-``db``) test suite; dimension must match the profile.
 
@@ -56,7 +56,7 @@ class LlamaCppEmbeddingProvider:
     def __init__(
         self,
         *,
-        base_url: str = "http://172.17.0.1:8091",
+        base_url: str = "http://172.17.0.1:8095",
         model: str = "qwen3-embedding-0.6b",
         dimension: int = 1024,
         query_instruction: str | None = None,
@@ -123,7 +123,7 @@ class StubEmbeddingProvider:
 
     Vectors are derived from the sha256 of the text (stable across runs)
     and L2-normalized, so equality / order tests are reproducible without
-    touching :8091.
+    touching :8095.
     """
 
     def __init__(self, dimension: int = 1024) -> None:
@@ -154,18 +154,18 @@ class StubEmbeddingProvider:
 def build_embedding_provider() -> LlamaCppEmbeddingProvider | None:
     """The dense-lane provider for search/context, or ``None`` (lexical-only).
 
-    Enabled by default, pointing at the local embedder on :8091
+    Enabled by default, pointing at the local embedder on :8095
     (``qwen3-embedding-0.6b``, 1024-dim). Override with
     ``AIO_EMBED_URL`` / ``AIO_EMBED_MODEL`` / ``AIO_EMBED_DIM`` /
     ``AIO_EMBED_MAX_DOC_CHARS``; disable with ``AIO_EMBEDDING_DISABLED=1``.
     No liveness check here — the provider degrades honestly per call
-    (``dense-unavailable`` warning) if :8091 is down.
+    (``dense-unavailable`` warning) if :8095 is down.
     """
     if os.environ.get("AIO_EMBEDDING_DISABLED") == "1":
         return None
     max_chars = os.environ.get("AIO_EMBED_MAX_DOC_CHARS")
     return LlamaCppEmbeddingProvider(
-        base_url=os.environ.get("AIO_EMBED_URL", "http://127.0.0.1:8091/v1"),
+        base_url=os.environ.get("AIO_EMBED_URL", "http://127.0.0.1:8095/v1"),
         model=os.environ.get("AIO_EMBED_MODEL", "qwen3-embedding-0.6b"),
         dimension=int(os.environ.get("AIO_EMBED_DIM", "1024")),
         max_doc_chars=int(max_chars) if max_chars else 4000,
